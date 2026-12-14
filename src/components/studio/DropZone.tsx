@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Check, ClipboardPaste, Upload } from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Check, ClipboardPaste, Upload, X } from "lucide-react";
+import { NO_RECENT, clearRecent, recentSnapshot, removeRecent, subscribeRecent, timeAgo, type RecentProject } from "@/lib/project-store";
 import { BRAND_SAMPLES, SAMPLES, type Sample } from "@/lib/samples";
-import { cx, Kbd } from "@/components/ui";
+import { cx, IconButton, Kbd } from "@/components/ui";
 import { useIsMac } from "@/lib/hooks";
 import { HeroDemo } from "./HeroDemo";
 import { StyleShowcase } from "@/components/landing/StyleShowcase";
@@ -32,15 +33,29 @@ const STEPS = [
   { n: "03", title: "You export it", body: "MP4 or GIF for social posts, animated SVG for a website, or a transparent PNG sequence for your editor." },
 ];
 
+/**
+ * A saved logo as an image address. The file came from the user, so it is only ever shown through
+ * an <img>: there it cannot run scripts or load anything, which markup put into the page could.
+ */
+function thumbUrl(svg: string): string {
+  // An <img> only draws an SVG that names its namespace; pasted code often leaves it out.
+  const named = /<svg[^>]*\sxmlns=/i.test(svg) ? svg : svg.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`;
+}
+
+const noRecent = () => NO_RECENT;
+
 export function DropZone({
   onSvg,
   onSample,
+  onRecent,
   onOpenStyle,
   error,
   fonts,
 }: {
   onSvg: (svg: string, name: string) => void;
   onSample: (s: Sample) => void;
+  onRecent: (r: RecentProject) => void;
   onOpenStyle: (s: Sample, style: StyleId) => void;
   error: string | null;
   fonts: Fonts;
@@ -54,6 +69,9 @@ export function DropZone({
   const hero = useRef<HTMLElement>(null);
   useReveal(page);
   useIntro(hero);
+  // Read from this browser after the page has loaded; the server's HTML never has this row.
+  const recent = useSyncExternalStore(subscribeRecent, recentSnapshot, noRecent);
+  const thumbs = useMemo(() => new Map(recent.items.map((r) => [r.id, thumbUrl(r.before.svg)])), [recent]);
 
   const take = async (f: File | undefined) => {
     if (!f) return;
@@ -179,6 +197,55 @@ export function DropZone({
             </li>
           ))}
         </ul>
+
+        {recent.items.length > 0 && (
+          <section aria-labelledby="recent-title" className="mt-12 w-full">
+            <div className="relative mb-3 flex items-center justify-center">
+              <h2 id="recent-title" className="text-xs font-medium tracking-[0.06em] text-ink-2 uppercase">
+                Pick up where you left off
+              </h2>
+              <button type="button" onClick={() => clearRecent()} className="absolute right-0 rounded px-1 text-xs text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+                Clear all
+              </button>
+            </div>
+            <ul className="flex flex-wrap justify-center gap-2.5">
+              {recent.items.map((r) => (
+                <li key={r.id} className="relative flex w-[calc(50%-5px)] sm:w-[calc(25%-7.5px)]">
+                  <button
+                    type="button"
+                    onClick={() => onRecent(r)}
+                    className="flex w-full min-w-0 flex-col items-center rounded-xl border border-line bg-panel p-3 text-left shadow-card transition-[border-color,transform] duration-150 ease-out hover:border-line-strong active:scale-[0.97]"
+                  >
+                    <span className="flex h-14 w-full items-center justify-center" aria-hidden>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a data: address of the user's own file; there is nothing for next/image to optimise */}
+                      <img
+                        src={thumbs.get(r.id)}
+                        alt=""
+                        width={80}
+                        height={44}
+                        draggable={false}
+                        className="h-11 w-20 object-contain"
+                        onError={(e) => {
+                          e.currentTarget.style.visibility = "hidden";
+                        }}
+                      />
+                    </span>
+                    <span className="mt-2 w-full truncate text-[13px] font-medium text-ink">{r.before.name}</span>
+                    <span className="w-full truncate text-xs text-ink-2">
+                      {r.after ? "Before and after · " : ""}
+                      {timeAgo(r.at, recent.now)}
+                    </span>
+                  </button>
+                  <span className="absolute top-1 right-1 flex">
+                    <IconButton label={`Remove ${r.before.name} from recent`} size="xs" onClick={() => removeRecent(r.id)}>
+                      <X className="size-3" />
+                    </IconButton>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <div data-intro="" className="mt-12 w-full">
           <p className="mb-3 text-xs font-medium tracking-[0.06em] text-muted uppercase">Or try it on a logo you know</p>

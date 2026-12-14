@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { createTimeline, utils, type Timeline } from "animejs";
-import { MARK, MARK_V1 } from "@/lib/brand";
+import { BRAND as SITE_BRAND, MARK, MARK_V1 } from "@/lib/brand";
 import { EASE_IN_OUT, prefersReducedMotion } from "@/lib/anim";
 
 /**
@@ -47,5 +47,18 @@ export function Logo({ className, morph = false, delay = 0, ...rest }: { classNa
       <circle cx={dot.cx} cy={dot.cy} r={dot.r} fill="var(--color-canvas, #fff)" />
       <path d={m} fill="var(--color-canvas, #fff)" />
     </svg>
+  );
+}
+
+/** Same mark, for places that only need the icon. */
+export const LogoMark = Logo;
+
+/** The mark next to the name, for error and 404 pages. */
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={["inline-flex items-center gap-2 font-semibold tracking-[-0.01em] text-ink", className].filter(Boolean).join(" ")}>
+      <Logo className="size-6 shrink-0" />
+      <span className="text-[15px] leading-none">{SITE_BRAND}</span>
+    </span>
   );
 }

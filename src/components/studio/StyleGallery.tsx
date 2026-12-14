@@ -85,9 +85,9 @@ export function StyleGallery({
   const [hover, setHover] = useState<StyleId | null>(null);
   const hasPair = !!project.after;
 
-  // Thumbnails depend only on what they show. Margin, length, pace, tool etc. don't rebuild them.
-  const { theme, density, focus, layers, colors, pairAlign, tool } = options;
-  const thumbKey = JSON.stringify({ theme, density, focus, layers, colors, pairAlign, tool });
+  // Thumbnails depend only on what they show. Margin, length, pace, the wait and the hold don't rebuild them.
+  const { theme, density, focus, layers, colors, pairAlign, tool, cursors, lineWeight, textSize, toolSize, backdrop } = options;
+  const thumbKey = JSON.stringify({ theme, density, focus, layers, colors, pairAlign, tool, cursors, lineWeight, textSize, toolSize, backdrop });
   const thumbOptions = useMemo(
     () => ({ ...(JSON.parse(thumbKey) as Partial<Options>) }),
     [thumbKey],

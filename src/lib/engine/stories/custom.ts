@@ -1,5 +1,5 @@
 import type { Ctx } from "./common";
-import { cameraTo, fillItems, mark, settleConstruction, titleItem, toolItem } from "./common";
+import { cameraTo, crewItems, crewSize, fillItems, mark, settleConstruction, titleItem } from "./common";
 import type { Pt } from "../types";
 import type { Fit } from "../recipe";
 import { pairShapes } from "../morph";
@@ -12,12 +12,37 @@ export function custom(ctx: Ctx, fit: Fit): number {
   let t = 0.3;
   titleItem(ctx, fit.title || "Your construction", t, 2.6, `fits ${Math.round(fit.score * 100)}% before the final snap`);
   const step = 0.95 * ctx.k;
-  const pos: Track<Pt> = [];
-  const press: Track<number> = [{ t: 0, v: 0 }];
-  for (const fp of fit.parts) {
+  // A crew builds several parts at once, one each. Each round waits for its slowest part.
+  const n = Math.min(crewSize(ctx), Math.max(1, fit.parts.length));
+  const lanes = Array.from({ length: n }, () => ({ pen: [] as Track<Pt>, press: [{ t: 0, v: 0 }] as Track<number> }));
+  for (let r = 0; r < fit.parts.length; r += n) {
+    const round = fit.parts.slice(r, r + n);
+    mark(ctx, t, round.map((fp) => fp.label).join(" + "));
+    if (ctx.o.camera && fit.parts.length > 1) {
+      const bs = round.map((fp) => ctx.model.parts[fp.part].bounds);
+      const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y));
+      cameraTo(ctx, t, pad({ x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y }), 0.6 * ctx.k);
+    }
+    let roundEnd = t;
+    round.forEach((fp, lane) => {
+      roundEnd = Math.max(roundEnd, buildPart(ctx, fp, t, step, lanes[lane].pen, lanes[lane].press));
+    });
+    t = roundEnd + 0.5 * ctx.k;
+  }
+  crewItems(ctx, lanes, [0.3, t]);
+  // parts the recipe left out just fade in
+  const rest = ctx.model.parts.map((p) => p.id).filter((id) => !fit.parts.some((f) => f.part === id));
+  if (rest.length) t = fillItems(ctx, t, 0.6 * ctx.k, rest);
+  cameraTo(ctx, t, null, 0.9 * ctx.k);
+  mark(ctx, t, "Logo");
+  settleConstruction(ctx, t, 0);
+  return t + 2.2 * ctx.k;
+}
+
+/** One part of the recipe, from `t`: it steps through its stages, labelled, then fills. Adds the tool's moves to `pos` and `press`. */
+function buildPart(ctx: Ctx, fp: Fit["parts"][number], t: number, step: number, pos: Track<Pt>, press: Track<number>): number {
+  {
     const part = ctx.model.parts[fp.part];
-    mark(ctx, t, fp.label);
-    if (ctx.o.camera && fit.parts.length > 1) cameraTo(ctx, t, pad(part.bounds), 0.6 * ctx.k);
     const t0 = t + 0.4 * ctx.k;
     const track: Track<Ring[]> = [];
     // morph through stages; pair consecutive stages so topology can change between them
@@ -69,16 +94,8 @@ export function custom(ctx: Ctx, fit: Fit): number {
         opacity: fade(t + 0.1, 0.2, 1, { at: t0, dur: 0.15 }),
       });
     fillItems(ctx, end + 0.2 * ctx.k, 0.5 * ctx.k, [fp.part], 0);
-    t = end + 0.5 * ctx.k;
+    return end;
   }
-  if (pos.length) toolItem(ctx, pos, press, [0.3, t], { kind: "cursor" });
-  // parts the recipe left out just fade in
-  const rest = ctx.model.parts.map((p) => p.id).filter((id) => !fit.parts.some((f) => f.part === id));
-  if (rest.length) t = fillItems(ctx, t, 0.6 * ctx.k, rest);
-  cameraTo(ctx, t, null, 0.9 * ctx.k);
-  mark(ctx, t, "Logo");
-  settleConstruction(ctx, t, 0);
-  return t + 2.2 * ctx.k;
 }
 
 function pad(b: { x: number; y: number; w: number; h: number }) {

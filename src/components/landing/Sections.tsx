@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Minus, MoveVertical, Circle, Undo2, HardDrive, UserRoundX, EyeOff, KeyRound, FileCheck2 } from "lucide-react";
+import { FAQ, faqJsonLd } from "@/lib/faq";
 import { GuidesViz, LooksViz, FormatsViz, MorphViz, KeysViz, DescribeViz, PrivateViz } from "./Viz";
 import { cx } from "@/components/ui";
 
@@ -155,24 +156,15 @@ export function Formats() {
 
 /* ------------------------------------ faq ------------------------------------ */
 
-const FAQ = [
-  { q: "Is my logo uploaded anywhere?", a: "No. Everything happens in your browser and nothing is sent to a server." },
-  {
-    q: "My SVG uses live text. Will it work?",
-    a: "Convert the text to outlines first. In Figma that's Flatten, in Illustrator it's Create Outlines. After that the letters are shapes Myla can measure.",
-  },
-  { q: "Do I need an AI key?", a: "No. Every style works without one. Only Describe it uses AI, and for that you bring your own key from OpenRouter, Gemini or Puter." },
-  {
-    q: "Can I use it in After Effects, Premiere or Resolve?",
-    a: "Yes. Export a PNG sequence with a transparent background and import it as an image sequence. You can export the logo and the construction lines as separate layers, and download the steps as markers.",
-  },
-  { q: "What makes a logo animate well?", a: "Clean vector paths without many stray points. Logos made of circles and straight lines get the most interesting construction." },
-  { q: "Is it free?", a: "Yes. There's no account and no watermark. The only limit is how much your browser can render." },
-];
-
+/** The visible FAQ and its FAQPage structured data come from the same list (src/lib/faq.ts). */
 export function Faq() {
   return (
     <div data-reveal className="divide-y divide-line border-y border-line">
+      <script
+        type="application/ld+json"
+        // Escaping "<" keeps the JSON from closing the script tag early.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd()).replace(/</g, "\\u003c") }}
+      />
       {FAQ.map((f) => (
         <details key={f.q} className="group">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[15px] font-medium text-ink transition-colors duration-150 hover:text-ink-2 [&::-webkit-details-marker]:hidden">

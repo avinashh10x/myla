@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_LOCALE, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
-import { BRAND, TAGLINE } from "@/lib/brand";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,37 +13,54 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : `http://localhost:${process.env.PORT ?? 3000}`);
-
-const title = `${BRAND}: ${TAGLINE}`;
-const description =
-  "Drop in an SVG logo and Myla animates how it was built, with guides, circles and a pen tracing every point. Export MP4, GIF, animated SVG or a PNG sequence.";
-const shortDescription = "Drop in an SVG logo and watch how it was built. It's free and runs in your browser.";
-
-// Images come from the opengraph-image / twitter-image / icon file conventions in this folder.
+// Icons, the Open Graph image and the manifest link come from the files next to this one
+// (favicon.ico, icon.svg, apple-icon.tsx, opengraph-image.tsx, manifest.ts).
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title,
-  description,
-  applicationName: BRAND,
-  keywords: ["logo construction", "logo animation", "SVG animation", "construction lines", "brand guidelines"],
-  alternates: { canonical: "/" },
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: SITE_TITLE,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  authors: [{ name: SITE_NAME }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: "design",
+  alternates: {
+    canonical: "/",
+  },
   openGraph: {
     type: "website",
     url: "/",
-    siteName: BRAND,
-    title,
-    description: shortDescription,
-    locale: "en_US",
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    locale: SITE_LOCALE,
   },
   twitter: {
     card: "summary_large_image",
-    title,
-    description: shortDescription,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  formatDetection: {
+    telephone: false,
+    email: false,
+    address: false,
+  },
+  appleWebApp: {
+    title: SITE_NAME,
   },
 };
 
