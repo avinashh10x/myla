@@ -670,8 +670,8 @@ export function analyze(model: Model): Analysis {
   metricLine(metrics.descender, "Descender", 2);
   metricLine(metrics.overshootBottom, "Overshoot", 2, "Overshoot-bottom", "right");
   metricLine(metrics.overshootTop, "Overshoot", 2, "Overshoot-top", "right");
-  if (symmetry.vertical) guides.push({ id: "ax-v", at: { x: cx, y: cy }, theta: Math.PI / 2, kind: "axis", label: "Symmetry", tier: 1 });
-  if (symmetry.horizontal) guides.push({ id: "ax-h", at: { x: cx, y: cy }, theta: 0, kind: "axis", label: "Symmetry", tier: 1 });
+  // Symmetry is detected (it feeds the summary and the AI description) but no longer drawn as a
+  // guide: a labelled mirror axis through the middle of the logo read as clutter, not construction.
 
   // Tangent guides on the strongest circles, lined up with their tops and bottoms.
   // ...but only where the circle's top/bottom is really part of the outline.

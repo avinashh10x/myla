@@ -189,7 +189,7 @@ export function importSvg(source: string, name = "Your logo"): Logo {
       warnings.push(
         `${texts} live text element${texts > 1 ? "s were" : " was"} skipped. Convert text to outlines in your design tool (Figma: Flatten, Illustrator: Create Outlines) to include it.`,
       );
-    if (images) warnings.push(`${images} embedded image${images > 1 ? "s" : ""} skipped — only vector shapes are animated.`);
+    if (images) warnings.push(`${images} embedded image${images > 1 ? "s" : ""} skipped. Only vector shapes get animated.`);
 
     const shapes: Shape[] = [];
     for (const el of Array.from(root.querySelectorAll("*"))) {
@@ -249,9 +249,9 @@ export function importSvg(source: string, name = "Your logo"): Logo {
     if (!shapes.length) {
       // Say why, so the fix is obvious.
       if (images && !root.querySelector("path,rect,circle,ellipse,polygon,polyline,line"))
-        throw new ImportError("This SVG only wraps a bitmap image (PNG/JPG) — there are no vector paths to animate. Export the logo as real vectors from your design tool.");
+        throw new ImportError("This SVG only wraps a bitmap image (PNG/JPG), so there are no vector paths to animate. Export the logo as vectors from your design tool.");
       if (texts) throw new ImportError("This SVG only contains live text. Convert the text to outlines (Figma: Flatten, Illustrator: Create Outlines) and try again.");
-      throw new ImportError("We couldn't find any visible vector shapes in that SVG — every shape is hidden, transparent or has no size.");
+      throw new ImportError("We couldn't find any visible vector shapes in that SVG. Every shape is hidden, transparent or has no size.");
     }
     const bounds = shapes.reduce((b, s) => unionBounds(b, s.bounds), null as ReturnType<typeof unionBounds>)!;
     if (bounds.w < 1e-6 && bounds.h < 1e-6) throw new ImportError("The shapes in that SVG have no size.");

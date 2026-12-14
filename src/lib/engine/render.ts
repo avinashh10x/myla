@@ -9,7 +9,19 @@ export type RenderOpts = {
   fonts?: { sans: string; mono: string };
   /** Highlight an item (guide editor). */
   highlight?: string | null;
+  /** Skip the background so the frame keeps its alpha channel. */
+  transparent?: boolean;
+  /** Which layers to draw: everything, just the logo, or just the construction. */
+  pass?: RenderPass;
 };
+
+export type RenderPass = "full" | "logo" | "construction";
+const LOGO_LAYERS: ReadonlySet<Layer> = new Set(["fill", "outline"]);
+
+/** True when an item belongs to the given render pass. */
+export function inPass(layer: Layer, pass: RenderPass = "full") {
+  return pass === "full" || (pass === "logo") === LOGO_LAYERS.has(layer);
+}
 
 type View = { s: number; ox: number; oy: number; px: number; W: number; H: number };
 
@@ -37,11 +49,15 @@ export function renderFrame(g: CanvasRenderingContext2D, scene: Scene, t: number
   const v = viewAt(scene, t, W, H);
   const fonts = opts.fonts ?? { sans: "system-ui, sans-serif", mono: "ui-monospace, monospace" };
   g.save();
-  g.fillStyle = scene.bg;
-  g.fillRect(0, 0, W, H);
+  if (opts.transparent) g.clearRect(0, 0, W, H);
+  else {
+    g.fillStyle = scene.bg;
+    g.fillRect(0, 0, W, H);
+  }
   g.lineCap = "round";
   g.lineJoin = "round";
   for (const it of sorted(scene)) {
+    if (!inPass(it.layer, opts.pass)) continue;
     const op = evalNum(it.opacity, t, 1);
     if (op <= 0.002) continue;
     g.globalAlpha = Math.min(1, op);

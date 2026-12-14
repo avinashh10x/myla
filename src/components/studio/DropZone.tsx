@@ -1,31 +1,59 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Upload, ClipboardPaste } from "lucide-react";
-import { SAMPLES, type Sample } from "@/lib/samples";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Check, ClipboardPaste, Upload } from "lucide-react";
+import { BRAND_SAMPLES, SAMPLES, type Sample } from "@/lib/samples";
 import { cx, Kbd } from "@/components/ui";
 import { useIsMac } from "@/lib/hooks";
+import { HeroDemo } from "./HeroDemo";
+import { StyleShowcase } from "@/components/landing/StyleShowcase";
+import { Features, Formats, Faq, SectionHead, Trust } from "@/components/landing/Sections";
+import { DetectViz, BuildViz, ExportViz } from "@/components/landing/Viz";
+import { useIntro, useReveal } from "@/components/landing/useReveal";
+import { animate, stagger, svg } from "animejs";
+import { EASE_OUT, prefersReducedMotion } from "@/lib/anim";
+import { Logo } from "@/components/Logo";
+import { Tagline } from "@/components/Tagline";
+import { BRAND } from "@/lib/brand";
+import type { StyleId } from "@/lib/engine";
+import type { Fonts } from "./Stage";
 
 export async function readSvgFile(f: File): Promise<string> {
   if (!/svg/i.test(f.type) && !/\.svg$/i.test(f.name)) throw new Error(`“${f.name}” isn't an SVG. Export your logo as SVG and try again.`);
-  if (f.size > 8 * 1024 * 1024) throw new Error("That SVG is over 8 MB — try exporting it without embedded images.");
+  if (f.size > 8 * 1024 * 1024) throw new Error("That SVG is over 8 MB. Try exporting it again without embedded images.");
   return f.text();
 }
+
+const TRUST = ["Free", "No sign-up", "No watermark", "Your file stays on your computer"];
+
+const STEPS = [
+  { n: "01", title: "It finds the geometry", body: "Myla spots the circles, guides and angles in your logo. If it gets one wrong, you can move it." },
+  { n: "02", title: "You pick a style", body: "There are ten. A pen can trace every point, or an old version of your logo can morph into the new one." },
+  { n: "03", title: "You export it", body: "MP4 or GIF for social posts, animated SVG for a website, or a transparent PNG sequence for your editor." },
+];
 
 export function DropZone({
   onSvg,
   onSample,
+  onOpenStyle,
   error,
+  fonts,
 }: {
   onSvg: (svg: string, name: string) => void;
   onSample: (s: Sample) => void;
+  onOpenStyle: (s: Sample, style: StyleId) => void;
   error: string | null;
+  fonts: Fonts;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const shown = localError ?? error;
   const mac = useIsMac();
+  const page = useRef<HTMLDivElement>(null);
+  const hero = useRef<HTMLElement>(null);
+  useReveal(page);
+  useIntro(hero);
 
   const take = async (f: File | undefined) => {
     if (!f) return;
@@ -36,79 +64,279 @@ export function DropZone({
       setLocalError((e as Error).message);
     }
   };
+  const onDropFile = useEffectEvent((f: File | undefined) => take(f));
+
+  // The whole window is the drop target; the zone just shows it. A counter rides out the
+  // dragenter/dragleave pairs that fire on every child element.
+  useEffect(() => {
+    let depth = 0;
+    const files = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    const enter = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      if (depth++ === 0) setOver(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!files(e)) return;
+      if (--depth > 0) return;
+      depth = 0;
+      setOver(false);
+    };
+    const dragover = (e: DragEvent) => {
+      if (files(e)) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setOver(false);
+      onDropFile(e.dataTransfer?.files[0]);
+    };
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("dragover", dragover);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("dragover", dragover);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-56px)] w-full max-w-3xl flex-col items-center justify-center px-5 py-10">
-      <div className="mb-8 text-center">
-        <h1 className="text-[clamp(28px,4.4vw,44px)] leading-[1.05] font-semibold tracking-[-0.025em] text-balance text-ink">
-          Show how your logo was built
+    <div ref={page} className="mx-auto w-full max-w-[1080px] px-5 sm:px-8">
+      {/* ---------- hero: the tool itself, centred, above the fold ---------- */}
+      <section ref={hero} className="mx-auto flex max-w-3xl flex-col items-center pt-14 pb-16 text-center sm:pt-20 sm:pb-20">
+        <noscript>
+          <style>{"[data-intro]{opacity:1!important}"}</style>
+        </noscript>
+        <h1
+          data-intro="words"
+          className="text-[clamp(32px,5.4vw,56px)] leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-ink"
+        >
+          Make a logo construction animation from your SVG
         </h1>
-        <p className="mx-auto mt-3 max-w-lg text-[15px] leading-relaxed text-pretty text-ink-2">
-          Drop in an SVG. We find its circles, angles and type metrics, then animate the construction — ready to export as video, GIF or SVG.
+        <p data-intro="" className="mt-5 max-w-[36rem] text-[16px] leading-relaxed text-pretty text-ink-2">
+          Drop in your logo and {BRAND} works out the circles, angles and lines it was drawn with, then animates the build. Save it as a video, GIF or animated SVG. It&apos;s free and you don&apos;t need an account.
         </p>
-      </div>
 
-      <button
-        type="button"
-        onClick={() => input.current?.click()}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          take(e.dataTransfer.files[0]);
-        }}
-        className={cx(
-          "group relative flex w-full flex-col items-center justify-center rounded-[20px] border-[1.5px] border-dashed px-6 py-14 transition-[border-color,background-color,transform] duration-200",
-          over ? "scale-[1.01] border-accent bg-accent-soft/60" : "border-line-strong bg-panel/70 hover:border-ink/40 hover:bg-panel",
-        )}
-      >
-        <span className={cx("mb-4 flex size-12 items-center justify-center rounded-2xl transition-colors", over ? "bg-accent text-white" : "bg-ink text-white")}>
-          <Upload className="size-5" strokeWidth={2} />
-        </span>
-        <span className="text-[17px] font-semibold text-ink">{over ? "Drop to start" : "Drop your logo SVG here"}</span>
-        <span className="mt-1.5 text-sm text-muted">
-          or <span className="font-medium text-ink underline decoration-line-strong underline-offset-4 group-hover:decoration-ink">choose a file</span>
-        </span>
-        <span className="mt-5 inline-flex items-center gap-1.5 text-xs text-muted">
-          <ClipboardPaste className="size-3.5" /> Paste SVG code anywhere with <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
-          <Kbd>V</Kbd>
-        </span>
-      </button>
-      <input ref={input} type="file" suppressHydrationWarning accept=".svg,image/svg+xml" className="sr-only" onChange={(e) => take(e.target.files?.[0])} />
-
-      {shown && (
-        <p role="alert" className="mt-4 w-full animate-rise rounded-xl border border-accent/25 bg-accent-soft px-4 py-3 text-sm text-accent-ink">
-          {shown}
-        </p>
-      )}
-
-      <div className="mt-8 w-full">
-        <p className="mb-3 text-center text-xs font-medium tracking-[0.06em] text-muted uppercase">Or try a sample</p>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {SAMPLES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onSample(s)}
-              className="group flex flex-col items-center rounded-xl border border-line bg-panel p-3 text-left shadow-card transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-line-strong active:translate-y-0"
+        <div data-intro="" className="mt-10 w-full">
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            aria-describedby="drop-hint"
+            className={cx(
+              "group relative flex w-full flex-col items-center overflow-hidden rounded-[22px] border-[1.5px] border-dashed px-6 py-14 transition-[border-color,background-color,transform] duration-200 ease-out active:scale-[0.995] sm:py-16",
+              over ? "scale-[1.01] border-accent bg-accent-soft/50" : "border-line-strong bg-panel/60 hover:border-ink/30 hover:bg-panel",
+            )}
+          >
+            <DropGuides over={over} />
+            <span
+              className={cx(
+                "relative flex size-12 items-center justify-center rounded-2xl text-white shadow-card transition-[background-color,transform] duration-200 ease-out",
+                over ? "-translate-y-1 bg-accent" : "bg-ink group-hover:-translate-y-0.5",
+              )}
             >
-              <span className="flex h-14 w-full items-center justify-center" aria-hidden>
-                <span className="block h-11 w-20 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: s.svg }} />
+              <Upload className="size-5" strokeWidth={2} />
+            </span>
+            <span className="relative mt-5 text-[17px] font-semibold text-ink">
+              {over ? (
+                "Drop it here"
+              ) : (
+                <>
+                  <span className="pointer-coarse:hidden">Drop your logo SVG here</span>
+                  <span className="hidden pointer-coarse:inline">Choose your logo SVG</span>
+                </>
+              )}
+            </span>
+            <span className="relative mt-1.5 text-sm text-muted">
+              <span className="pointer-coarse:hidden">or </span>
+              <span className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors group-hover:decoration-ink">
+                <span className="pointer-coarse:hidden">choose a file</span>
+                <span className="hidden pointer-coarse:inline">from Files, iCloud or Drive</span>
               </span>
-              <span className="mt-2 w-full truncate text-[13px] font-medium text-ink">{s.name}</span>
-              <span className="w-full truncate text-xs text-muted">{s.note}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+            </span>
+            <span id="drop-hint" className="relative mt-6 inline-flex items-center gap-1.5 text-xs text-muted pointer-coarse:hidden">
+              <ClipboardPaste className="size-3.5" /> Paste SVG code anywhere with <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
+              <Kbd>V</Kbd>
+            </span>
+          </button>
+          <input ref={input} type="file" suppressHydrationWarning accept=".svg,image/svg+xml" className="sr-only" onChange={(e) => take(e.target.files?.[0])} />
 
-      <p className="mt-10 max-w-md text-center text-xs leading-relaxed text-muted text-pretty">
-        Everything runs in your browser — your logo never leaves this device. Live text in SVGs must be converted to outlines first (Figma: <em>Flatten</em>, Illustrator: <em>Create Outlines</em>).
-      </p>
+          {shown && (
+            <p role="alert" className="mt-4 animate-rise rounded-xl border border-accent/25 bg-accent-soft px-4 py-3 text-left text-sm text-accent-ink">
+              {shown}
+            </p>
+          )}
+        </div>
+
+        <ul data-intro="" className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px] text-ink-2">
+          {TRUST.map((t) => (
+            <li key={t} className="flex items-center gap-1.5">
+              <Check className="size-3.5 text-ok" strokeWidth={2.5} aria-hidden />
+              {t}
+            </li>
+          ))}
+        </ul>
+
+        <div data-intro="" className="mt-12 w-full">
+          <p className="mb-3 text-xs font-medium tracking-[0.06em] text-muted uppercase">Or try it on a logo you know</p>
+          <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+            {BRAND_SAMPLES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onSample(s)}
+                aria-label={`Try with the ${s.name} logo`}
+                className="group flex flex-col items-center gap-2 rounded-2xl border border-line bg-panel px-2 pt-4 pb-2.5 shadow-card transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop active:translate-y-0 active:scale-[0.97]"
+              >
+                <span
+                  className="block size-7 transition-transform duration-200 ease-out group-hover:scale-[1.08] sm:size-8 [&>svg]:size-full"
+                  aria-hidden
+                  dangerouslySetInnerHTML={{ __html: s.svg }}
+                />
+                <span className="w-full truncate text-center text-xs font-medium text-ink-2">{s.name}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-muted">
+            Logos are trademarks of their owners, shown only as examples. {BRAND} isn&apos;t affiliated with or endorsed by them.
+          </p>
+        </div>
+      </section>
+
+      {/* ---------- the product, running ---------- */}
+      <section aria-labelledby="demo-h" className="border-t border-line py-16 sm:py-24">
+        <SectionHead id="demo-h" eyebrow="Live demo" title="Watch our logo get built" sub="This is the same engine you'll use, running live on our own logo. Switch tabs to try a few styles." />
+        <div data-reveal>
+          <HeroDemo fonts={fonts} onOpen={onSample} />
+        </div>
+      </section>
+
+      {/* ---------- how it works ---------- */}
+      <section aria-labelledby="how-h" className="border-t border-line py-16 sm:py-24">
+        <SectionHead id="how-h" eyebrow="How it works" title="What happens to your SVG" />
+        <ol className="grid gap-4 sm:grid-cols-3">
+          {STEPS.map((s, i) => {
+            const Visual = [DetectViz, BuildViz, ExportViz][i];
+            return (
+              <li key={s.n} data-reveal className="overflow-hidden rounded-2xl border border-line bg-panel shadow-card">
+                <div className="border-b border-line bg-sunken/60 px-4 py-5">
+                  <Visual />
+                </div>
+                <div className="p-5">
+                  <span className="tabular font-mono text-xs text-accent-ink">{s.n}</span>
+                  <h3 className="mt-1.5 text-[15px] font-semibold text-ink">{s.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-pretty text-muted">{s.body}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      <section id="styles" aria-labelledby="styles-h" className="scroll-mt-20 border-t border-line py-16 sm:py-24">
+        <SectionHead id="styles-h" eyebrow="Styles" title="Pick how it plays out" sub="Every style uses your logo's actual curves and lines, so the guides sit where they should. Hover a card to play it, or click to open it in the studio." />
+        <StyleShowcase fonts={fonts} onOpen={onOpenStyle} />
+      </section>
+
+      <section id="features" aria-labelledby="features-h" className="scroll-mt-20 border-t border-line py-16 sm:py-24">
+        <SectionHead id="features-h" eyebrow="Features" title="What's in the studio" sub="The tools you'd want for a construction video, and you won't need a tutorial to use them." />
+        <Features />
+      </section>
+
+      <section id="export" aria-labelledby="export-h" className="scroll-mt-20 border-t border-line py-16 sm:py-24">
+        <SectionHead id="export-h" eyebrow="Export" title="For a post, a website or your next edit" />
+        <Formats />
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-h" className="scroll-mt-20 border-t border-line py-16 sm:py-24">
+        <SectionHead id="privacy-h" eyebrow="Privacy" title="Built so you don't have to trust us" sub="Your logo might be unreleased work. So everything happens on your device, and you can check that for yourself." />
+        <Trust />
+      </section>
+
+      <section id="faq" aria-labelledby="faq-h" className="scroll-mt-20 border-t border-line py-16 sm:py-24">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:gap-16">
+          <SectionHead id="faq-h" eyebrow="FAQ" title="Questions people ask" />
+          <Faq />
+        </div>
+      </section>
+
+      <section className="border-t border-line py-20 text-center sm:py-28">
+        <Logo className="mx-auto size-12 text-ink" morph />
+        <h2 data-reveal="words" className="mt-6 text-[clamp(26px,3.6vw,38px)] leading-[1.08] font-semibold tracking-[-0.03em] text-balance text-ink">
+          Got an SVG handy?
+          <br />
+          See how it was built.
+        </h2>
+        <div className="mt-8 flex flex-wrap justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-sm font-medium text-white shadow-card transition-[background-color,transform] duration-150 ease-out hover:bg-black active:scale-[0.97]"
+          >
+            <Upload className="size-4" /> Choose an SVG
+          </button>
+          <button
+            type="button"
+            onClick={() => onSample(SAMPLES[0])}
+            className="inline-flex h-11 items-center rounded-xl border border-line bg-panel px-5 text-sm font-medium text-ink shadow-card transition-[border-color,transform] duration-150 ease-out hover:border-line-strong active:scale-[0.97]"
+          >
+            Try it with our logo
+          </button>
+        </div>
+      </section>
+
+      <footer className="flex flex-col items-center justify-between gap-3 border-t border-line py-8 text-xs text-muted sm:flex-row">
+        <span className="flex items-center gap-2">
+          <Logo className="size-4 text-ink" />
+          {BRAND} · <Tagline className="text-muted [&_.text-ink]:text-ink-2" />
+        </span>
+        <span>Your files stay on your computer.</span>
+      </footer>
     </div>
+  );
+}
+
+/**
+ * Faint construction lines behind the drop zone — a quiet hint of what the tool does. They firm up
+ * on hover and turn accent while a file is dragged over the window.
+ */
+function DropGuides({ over }: { over: boolean }) {
+  const ref = useRef<SVGGElement>(null);
+  // Draw the guides in once, a beat after load: a quiet hint of what the tool does.
+  useEffect(() => {
+    const g = ref.current;
+    if (!g || prefersReducedMotion()) return;
+    const a = animate(svg.createDrawable(g.children), {
+      draw: ["0 0", "0 1"],
+      duration: 1400,
+      ease: EASE_OUT,
+      delay: stagger(110, { start: 300 }),
+    });
+    return () => {
+      a.revert();
+    };
+  }, []);
+  return (
+    <svg
+      viewBox="0 0 720 300"
+      preserveAspectRatio="xMidYMid slice"
+      className={cx(
+        "pointer-events-none absolute inset-0 size-full transition-opacity duration-300 ease-out",
+        over ? "text-accent opacity-60" : "text-ink opacity-[0.07] group-hover:opacity-[0.12]",
+      )}
+      aria-hidden
+    >
+      <g ref={ref} fill="none" stroke="currentColor" strokeWidth="1">
+        <line x1="0" y1="150" x2="720" y2="150" />
+        <line x1="360" y1="0" x2="360" y2="300" />
+        <circle cx="360" cy="150" r="118" />
+        <circle cx="360" cy="150" r="73" />
+        <line x1="150" y1="0" x2="570" y2="300" />
+        <line x1="570" y1="0" x2="150" y2="300" />
+      </g>
+    </svg>
   );
 }

@@ -1,27 +1,71 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy, FileCode2, Film, ImageIcon, Images, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Copy, FileCode2, Film, Flag, ImageIcon, Images, Layers, X } from "lucide-react";
 import type { Scene } from "@/lib/engine/scene";
-import { download, exportAnimatedSvg, exportGif, exportPng, exportVideo, outputSize, videoSupport } from "@/lib/engine/export";
+import {
+  download,
+  exportAnimatedSvg,
+  exportGif,
+  exportMarkers,
+  exportPng,
+  exportPngSequence,
+  exportVideo,
+  outputSize,
+  timecode,
+  videoSupport,
+  type MarkerFormat,
+} from "@/lib/engine/export";
+import type { RenderPass } from "@/lib/engine/render";
 import type { Fonts } from "./Stage";
 import { Button, IconButton, Segmented, cx } from "@/components/ui";
 
-type Format = "video" | "gif" | "svg" | "png";
+type Format = "video" | "frames" | "gif" | "svg" | "png" | "markers";
 
 const FORMATS: { id: Format; name: string; note: string; icon: typeof Film }[] = [
-  { id: "video", name: "Video", note: "MP4 for anywhere, sharp at any size", icon: Film },
-  { id: "gif", name: "GIF", note: "Loops everywhere, 256 colours", icon: Images },
-  { id: "svg", name: "Animated SVG", note: "Tiny, crisp, plays in any browser", icon: FileCode2 },
+  { id: "video", name: "Video", note: "MP4 or WebM, WebM can be transparent", icon: Film },
+  { id: "frames", name: "PNG sequence", note: "Every frame in a ZIP, with alpha", icon: Layers },
+  { id: "gif", name: "GIF", note: "Plays almost anywhere, 256 colours", icon: Images },
+  { id: "svg", name: "Animated SVG", note: "Small, sharp, plays in any browser", icon: FileCode2 },
   { id: "png", name: "Still image", note: "PNG of the current frame", icon: ImageIcon },
+  { id: "markers", name: "Markers", note: "Each step as a marker for your editor", icon: Flag },
 ];
 
-const SIZES: Record<Format, number[]> = { video: [1280, 1920, 3840], gif: [480, 800, 1200], svg: [1000], png: [1200, 2400, 4800] };
+const SIZES: Record<Format, number[]> = {
+  video: [1280, 1920, 3840],
+  frames: [1280, 1920, 3840],
+  gif: [480, 800, 1200],
+  svg: [1000],
+  png: [1200, 2400, 4800],
+  markers: [],
+};
+
+const FPS: Partial<Record<Format, number[]>> = { video: [24, 25, 30, 50, 60], frames: [24, 25, 30, 50, 60], gif: [10, 15, 20, 25], markers: [24, 25, 30, 50, 60] };
+
+/** Formats that can carry an alpha channel. MP4 (H.264) and GIF can't, so they always keep the background. */
+const CAN_ALPHA: Partial<Record<Format, true>> = { frames: true, svg: true, png: true, video: true };
+
+const PASSES: { value: RenderPass; label: string; title: string }[] = [
+  { value: "full", label: "Everything", title: "Logo and construction together" },
+  { value: "logo", label: "Logo only", title: "Just the filled and outlined logo" },
+  { value: "construction", label: "Construction", title: "Guides, circles, handles and labels, without the logo" },
+];
+
+const MARKERS: { value: MarkerFormat; label: string; ext: string; type: string; done: string }[] = [
+  { value: "edl", label: "Resolve EDL", ext: "edl", type: "text/plain", done: "EDL saved. In Resolve: Timeline › Import › Timeline Markers from EDL." },
+  { value: "csv", label: "CSV", ext: "csv", type: "text/csv", done: "CSV saved. Works with Premiere marker importers and spreadsheets." },
+  { value: "youtube", label: "YouTube", ext: "txt", type: "text/plain", done: "Chapters saved. Paste them into your video description." },
+  { value: "json", label: "JSON", ext: "json", type: "application/json", done: "JSON saved. Use it in After Effects scripts or your own tools." },
+];
 
 export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: boolean; onClose: () => void; scene: Scene; t: number; name: string; fonts: Fonts }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [format, setFormat] = useState<Format>("video");
-  const [size, setSize] = useState<Record<Format, number>>({ video: 1920, gif: 800, svg: 1000, png: 2400 });
+  const [size, setSize] = useState<Record<Format, number>>({ video: 1920, frames: 1920, gif: 800, svg: 1000, png: 2400, markers: 0 });
+  const [fps, setFps] = useState<Partial<Record<Format, number>>>({ video: 30, frames: 30, gif: 20, markers: 30 });
+  const [transparent, setTransparent] = useState(false);
+  const [pass, setPass] = useState<RenderPass>("full");
+  const [markerFormat, setMarkerFormat] = useState<MarkerFormat>("edl");
   const [container, setContainer] = useState<"mp4" | "webm">("mp4");
   const [support, setSupport] = useState<{ mp4: boolean; webm: boolean } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -50,6 +94,14 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
   const base = (name || "logo").replace(/[^\w-]+/g, "-").toLowerCase();
   const { W, H } = outputSize(scene, size[format]);
   const canVideo = !support || support.mp4 || support.webm;
+  const canAlpha = !!CAN_ALPHA[format] && !(format === "video" && support && !support.webm);
+  const alpha = transparent && canAlpha;
+  // transparent video only exists as WebM (VP9 alpha)
+  const videoContainer = alpha ? "webm" : container;
+  const rate = fps[format] ?? 30;
+  const render = { fonts, transparent: alpha, pass };
+  const suffix = pass === "full" ? "" : `-${pass}`;
+  const frameCount = Math.max(1, Math.round(scene.duration * rate));
 
   const run = async () => {
     setError(null);
@@ -59,18 +111,26 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
     setProgress(0);
     try {
       if (format === "png") {
-        download(`${base}.png`, await exportPng(scene, t, size.png, { fonts }));
+        download(`${base}${suffix}.png`, await exportPng(scene, t, size.png, render));
         setDone("PNG saved to your downloads.");
       } else if (format === "svg") {
-        download(`${base}-animated.svg`, exportAnimatedSvg(scene, size.svg, fonts), "image/svg+xml");
+        download(`${base}${suffix}-animated.svg`, exportAnimatedSvg(scene, size.svg, fonts, { transparent: alpha, pass }), "image/svg+xml");
         setDone("Animated SVG saved to your downloads.");
       } else if (format === "gif") {
-        download(`${base}.gif`, await exportGif(scene, { longSide: size.gif, onProgress: setProgress, signal, render: { fonts } }));
+        download(`${base}${suffix}.gif`, await exportGif(scene, { longSide: size.gif, fps: rate, onProgress: setProgress, signal, render: { ...render, transparent: false } }));
         setDone("GIF saved to your downloads.");
+      } else if (format === "frames") {
+        const name = `${base}${suffix}`;
+        download(`${name}-${rate}fps.zip`, await exportPngSequence(scene, { longSide: size.frames, fps: rate, name, onProgress: setProgress, signal, render }));
+        setDone(`${frameCount} frames saved as a ZIP. Import them as an image sequence at ${rate} fps.`);
+      } else if (format === "markers") {
+        const m = MARKERS.find((x) => x.value === markerFormat)!;
+        download(`${base}-markers.${m.ext}`, exportMarkers(scene, markerFormat, rate, name || "Logo"), m.type);
+        setDone(m.done);
       } else {
-        const blob = await exportVideo(scene, { format: container, longSide: size.video, onProgress: setProgress, signal, render: { fonts } });
-        download(`${base}.${container}`, blob);
-        setDone(`${container.toUpperCase()} saved to your downloads.`);
+        const blob = await exportVideo(scene, { format: videoContainer, longSide: size.video, fps: rate, onProgress: setProgress, signal, render });
+        download(`${base}${suffix}.${videoContainer}`, blob);
+        setDone(`${videoContainer.toUpperCase()} saved to your downloads.`);
       }
     } catch (e) {
       if ((e as Error).name !== "AbortError") setError((e as Error).message || "Export failed.");
@@ -82,8 +142,8 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
 
   const copySvg = async () => {
     try {
-      await navigator.clipboard.writeText(exportAnimatedSvg(scene, size.svg, fonts));
-      setDone("SVG code copied — paste it into HTML, Figma or Webflow.");
+      await navigator.clipboard.writeText(exportAnimatedSvg(scene, size.svg, fonts, { transparent: alpha, pass }));
+      setDone("SVG code copied. Paste it into HTML, Figma or Webflow.");
     } catch {
       setError("Your browser blocked clipboard access. Use Download instead.");
     }
@@ -115,8 +175,8 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
         </IconButton>
       </div>
 
-      <div className="space-y-4 p-5">
-        <div role="radiogroup" aria-label="Format" className="grid grid-cols-2 gap-2">
+      <div className="max-h-[min(640px,calc(100dvh-160px))] space-y-4 overflow-y-auto p-5">
+        <div role="radiogroup" aria-label="Format" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {FORMATS.map((f) => {
             const on = format === f.id;
             const disabled = f.id === "video" && !canVideo;
@@ -147,8 +207,11 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
           <Segmented<"mp4" | "webm">
             label="Video format"
             size="sm"
-            value={container}
-            onChange={setContainer}
+            value={videoContainer}
+            onChange={(v) => {
+              setContainer(v);
+              if (v === "mp4") setTransparent(false);
+            }}
             options={[
               ...(support.mp4 ? [{ value: "mp4" as const, label: "MP4 (H.264)" }] : []),
               ...(support.webm ? [{ value: "webm" as const, label: "WebM" }] : []),
@@ -157,8 +220,7 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
         )}
 
         {SIZES[format].length > 1 && (
-          <div>
-            <p className="mb-1.5 text-[13px]">Size</p>
+          <Field label="Size">
             <Segmented<string>
               label="Size"
               size="sm"
@@ -169,7 +231,59 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
                 return { value: String(s), label: `${o.W}×${o.H}` };
               })}
             />
-          </div>
+          </Field>
+        )}
+
+        {format === "markers" ? (
+          <Field label="Marker file">
+            <Segmented<MarkerFormat> label="Marker file" size="sm" value={markerFormat} onChange={setMarkerFormat} options={MARKERS.map(({ value, label }) => ({ value, label }))} />
+            <ol className="mt-2.5 divide-y divide-line rounded-lg bg-sunken text-xs ring-1 ring-line">
+              {scene.chapters.length ? (
+                [...scene.chapters]
+                  .sort((a, b) => a.t - b.t)
+                  .map((c, i) => (
+                    <li key={i} className="flex items-center gap-3 px-3 py-1.5">
+                      <span className="tabular font-mono text-muted">{timecode(c.t, rate)}</span>
+                      <span>{c.label}</span>
+                    </li>
+                  ))
+              ) : (
+                <li className="px-3 py-1.5 text-muted">This style has no chapters to mark.</li>
+              )}
+            </ol>
+          </Field>
+        ) : (
+          <>
+            <Field label="Layers" hint={pass === "full" ? undefined : "Export each layer on its own, then stack them in your editor to style them separately."}>
+              <Segmented<RenderPass> label="Layers" size="sm" value={pass} onChange={setPass} options={PASSES} />
+            </Field>
+            {format !== "gif" && (
+              <Field label="Background" hint={!canAlpha ? "This browser can't encode transparent video. Use a PNG sequence." : alpha && format === "video" ? "Transparent video is saved as WebM (VP9 with alpha)." : undefined}>
+                <Segmented<string>
+                  label="Background"
+                  size="sm"
+                  value={alpha ? "clear" : "solid"}
+                  onChange={(v) => setTransparent(v === "clear")}
+                  options={[
+                    { value: "solid", label: "Solid" },
+                    ...(canAlpha ? [{ value: "clear", label: "Transparent" }] : []),
+                  ]}
+                />
+              </Field>
+            )}
+          </>
+        )}
+
+        {FPS[format] && (
+          <Field label="Frame rate">
+            <Segmented<string>
+              label="Frame rate"
+              size="sm"
+              value={String(rate)}
+              onChange={(v) => setFps({ ...fps, [format]: +v })}
+              options={FPS[format]!.map((f) => ({ value: String(f), label: `${f}` }))}
+            />
+          </Field>
         )}
 
         {busy && (
@@ -204,8 +318,9 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
           </Button>
         ) : (
           <span className="tabular font-mono text-xs text-muted">
-            {W}×{H}
-            {format !== "png" && ` · ${format === "gif" ? 20 : 30} fps`}
+            {format === "markers"
+              ? `${scene.chapters.length} markers · ${rate} fps`
+              : `${W}×${H}${format === "png" ? "" : ` · ${rate} fps · ${frameCount} frames`}`}
           </span>
         )}
         {busy ? (
@@ -214,10 +329,20 @@ export function ExportDialog({ open, onClose, scene, t, name, fonts }: { open: b
           </Button>
         ) : (
           <Button size="sm" variant="primary" onClick={run}>
-            Download {format === "video" ? container.toUpperCase() : format === "svg" ? "SVG" : format.toUpperCase()}
+            Download {format === "video" ? videoContainer.toUpperCase() : format === "frames" ? "ZIP" : format === "markers" ? "markers" : format.toUpperCase()}
           </Button>
         )}
       </div>
     </dialog>
+  );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-[13px]">{label}</p>
+      {children}
+      {hint && <p className="mt-1.5 text-xs leading-snug text-muted">{hint}</p>}
+    </div>
   );
 }

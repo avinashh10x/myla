@@ -81,7 +81,7 @@ export function Inspector({
             </Button>
           )}
         </div>
-        {!editing && <p className="text-xs leading-snug text-muted">Wrong baseline or a stray circle? Fix it — the animation follows your edits.</p>}
+        {!editing && <p className="text-xs leading-snug text-muted">Baseline off or a circle that doesn&apos;t belong? Fix it and the animation updates.</p>}
       </Section>
 
       {children}
@@ -175,7 +175,32 @@ export function Inspector({
       <Section title="Timing">
         <Switch checked={options.length === null} onChange={(auto) => set({ length: auto ? null : 10 })} label="Fit length to the drawing" hint={options.length === null ? "Each style takes the time it needs" : undefined} />
         {options.length !== null ? (
-          <Slider label="Length" min={3} max={40} step={0.5} value={options.length} onChange={(v) => set({ length: v })} format={(v) => `${v}s`} />
+          <>
+            <Slider label="Length" min={3} max={40} step={0.5} value={Math.min(40, Math.max(3, options.length))} onChange={(v) => set({ length: v })} format={(v) => `${v}s`} />
+            <label className="flex items-center justify-between gap-3 text-[13px] text-ink">
+              Exact length
+              <span className="flex items-center gap-1.5">
+                <input
+                  key={options.length}
+                  type="number"
+                  inputMode="decimal"
+                  min={1}
+                  max={120}
+                  step={0.1}
+                  defaultValue={options.length}
+                  onBlur={(e) => {
+                    const v = Math.round(Math.min(120, Math.max(1, +e.currentTarget.value || options.length!)) * 100) / 100;
+                    if (v !== options.length) set({ length: v });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  className="tabular h-7 w-20 rounded-md bg-sunken px-2 text-right font-mono text-xs ring-1 ring-line outline-none focus:ring-2 focus:ring-ink"
+                />
+                <span className="text-xs text-muted">sec</span>
+              </span>
+            </label>
+          </>
         ) : (
           <Slider label="Pace" min={0.5} max={2} step={0.05} value={options.speed} onChange={(v) => set({ speed: v })} format={(v) => `${v.toFixed(2)}×`} />
         )}

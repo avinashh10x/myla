@@ -1,0 +1,65 @@
+# Myla
+
+> Myla (Make Your Logo Animate) turns an SVG logo into a construction animation: guides, circles, anchor points and pen strokes that show how the mark was built. It runs in the browser. The logo is never uploaded, there is no account, and exports have no watermark.
+
+Myla is for designers presenting a logo, motion designers who need a construction sequence to start from, and video editors who want a logo reveal without keyframing one by hand. Open the site, drop in an SVG (or paste SVG code, or pick a sample), choose a style, and export.
+
+## Privacy
+
+- All parsing, analysis, rendering and encoding happen locally in the browser.
+- Nothing is uploaded or processed on a server.
+- Optional: the "Describe it" style can call an AI model with the user's own OpenRouter, Gemini or Puter key. Only a text description of the logo's geometry is sent, never the file. Every other style works with no AI at all.
+
+## Input
+
+- One SVG logo. Convert text to outlines first (Figma: Flatten, Illustrator: Create Outlines); live `<text>` elements are skipped.
+- The two "Before & after" styles take a second SVG (the redesigned version).
+- Only vector shapes are animated. Embedded PNG/JPG images are skipped, so an SVG that only wraps a bitmap will not work.
+
+## Styles
+
+- Construction (`construct`): guides and circles appear, a pen draws every point, then the logo fills in.
+- Reveal & overlay (`afterlook`): starts on the finished logo, then lays the construction over it as the camera pushes in.
+- Circle geometry (`golden`): the circles behind every curve, with a size key, and the golden ratio when it is there.
+- Single line (`continuous`): one glowing line traces every outline at a steady pace.
+- Built from shapes (`shapes`): each piece starts as a square, circle or triangle and is pulled into its final form.
+- Fine-tuning (`minor`): a cursor nudges curves and corners onto their guides.
+- Letter by letter (`letters`): each letter gets a close-up with type metrics, then the whole word.
+- Before → After (`glide`): metrics shift, then close-ups as each change morphs into place. Needs two SVGs.
+- Quick cuts (`hyper`): tight framing and hard cuts between before and after. Needs two SVGs.
+- Describe it (`custom`): describe how the logo was built. Your AI plans the steps and Myla handles the exact geometry.
+
+Themes: Paper (`paper`), Ink (`ink`), Blueprint (`blueprint`), Brand colours (`brand`). Formats: 16:9, 1:1, 4:5, 9:16, or the logo's own shape.
+
+## Exports
+
+- Video: MP4 (H.264) or WebM, 720p to 4K, at 24, 25, 30, 50 or 60 fps.
+- Transparent video: WebM (VP9) with an alpha channel, where the browser can encode it.
+- PNG sequence: every frame as a numbered PNG in a ZIP, with a solid or transparent background. Import it in After Effects, Premiere, Resolve or Final Cut as an image sequence.
+- GIF at 10 to 25 fps.
+- Animated SVG, with a solid or transparent background.
+- Still PNG of the current frame, solid or transparent.
+- Layers: export everything, the logo only (fill and outline), or the construction only (guides, circles, measures, handles, points, labels). Render each one and stack them in an editor.
+- Markers: the steps of the animation (for example Guides, Circles, Outline, Fill) as a DaVinci Resolve marker EDL, CSV, YouTube chapters or JSON, with timecodes at the chosen frame rate.
+- Length: each style picks its own length by default. In Timing you can set an exact length in seconds instead.
+
+## Deep links
+
+Links can open the studio preset. Paths are relative; prefix them with the origin the site is hosted on. Unknown or invalid values are ignored. The params are removed from the address bar once applied.
+
+- `sample`: open a built-in logo. Ids: `myla`, `nova`, `peak`, `myla-pair` (before/after), and brand examples `apple`, `figma`, `linear`, `notion`, `x`, `whatsapp`, `instagram`, `replit`.
+- `svg`: URL-encoded inline SVG markup, up to 8000 characters. It is read from the link itself; remote URLs are never fetched. Takes precedence over `sample`.
+- `style`: one of `construct`, `afterlook`, `golden`, `continuous`, `shapes`, `minor`, `letters`, `glide`, `hyper`, `custom`.
+- `theme`: `paper`, `ink`, `blueprint` or `brand`.
+- `format`: `16:9`, `1:1`, `4:5`, `9:16` or `logo` (shown as "Fit": the logo's own shape).
+- `detail`: `minimal`, `balanced` or `dense` (shown as "Everything").
+
+Examples:
+
+- [Figma logo, circle geometry, dark theme](/?sample=figma&style=golden&theme=ink)
+- [Myla mark, single line, square](/?sample=myla&style=continuous&format=1:1)
+- [Before → after demo](/?sample=myla-pair&style=glide)
+- [Vertical blueprint for stories](/?sample=apple&style=construct&theme=blueprint&format=9:16&detail=dense)
+- [Inline SVG](/?svg=%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cpath%20d%3D%22M10%2090L50%2010L90%2090Z%22%2F%3E%3C%2Fsvg%3E&style=shapes)
+
+To use your own logo privately, do not put it in a link: open the site and drop or paste the SVG.

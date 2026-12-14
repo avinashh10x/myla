@@ -117,7 +117,7 @@ export function Timeline({
         </div>
       </div>
 
-      <IconButton label={loop ? "Looping — click to play once" : "Playing once — click to loop"} onClick={() => onLoop(!loop)} className={loop ? "text-ink" : "text-muted"}>
+      <IconButton label={loop ? "Looping. Click to play once" : "Playing once. Click to loop"} onClick={() => onLoop(!loop)} className={loop ? "text-ink" : "text-muted"}>
         <Repeat className="size-4" />
         {!loop && <span className="absolute h-[1.5px] w-5 rotate-45 rounded bg-current" />}
       </IconButton>
