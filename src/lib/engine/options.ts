@@ -146,12 +146,12 @@ export type StyleInfo = {
 export const STYLES: StyleInfo[] = [
   { id: "construct", name: "Construction", blurb: "Guides and circles appear, a pen draws every point, then the logo fills in.", inputs: "one", group: "Construction" },
   { id: "afterlook", name: "Reveal & overlay", blurb: "Starts on the finished logo, then lays the construction over it as the camera pushes in.", inputs: "one", group: "Construction" },
-  { id: "golden", name: "Circle geometry", blurb: "The circles behind every curve, with a size key — and the golden ratio when it's there.", inputs: "one", group: "Construction" },
+  { id: "golden", name: "Circle geometry", blurb: "The circles behind every curve with a size key, plus the golden ratio when your logo uses it.", inputs: "one", group: "Construction" },
   { id: "continuous", name: "Single line", blurb: "One glowing line traces every outline at a steady pace.", inputs: "one", group: "Construction" },
   { id: "shapes", name: "Built from shapes", blurb: "Each piece starts as a square, circle or triangle and is pulled into its final form.", inputs: "one", group: "Construction" },
-  { id: "minor", name: "Fine-tuning", blurb: "A cursor nudges curves and corners onto their guides — the small fixes that make a logo.", inputs: "either", group: "Refinement" },
+  { id: "minor", name: "Fine-tuning", blurb: "A cursor nudges curves and corners onto their guides, like the last round of fixes on a real logo.", inputs: "either", group: "Refinement" },
   { id: "letters", name: "Letter by letter", blurb: "Each letter gets its own close-up with type metrics, then the whole word.", inputs: "either", group: "Refinement" },
   { id: "glide", name: "Before → After", blurb: "Metrics shift, then smooth close-ups as each change morphs into place.", inputs: "pair", group: "Before & after" },
   { id: "hyper", name: "Quick cuts", blurb: "Tight framing and hard cuts flipping between before and after.", inputs: "pair", group: "Before & after" },
-  { id: "custom", name: "Describe it", blurb: "Tell it how the logo was built; your AI plans it and the maths makes it land exactly.", inputs: "one", group: "Your idea" },
+  { id: "custom", name: "Describe it", blurb: "Tell it how the logo was built. Your AI plans the steps and Myla does the exact geometry.", inputs: "one", group: "Your idea" },
 ];

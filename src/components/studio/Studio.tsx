@@ -15,8 +15,11 @@ import { UNIT } from "@/lib/engine/parts";
 import { Clock } from "@/lib/clock";
 import { useHistory, useMediaQuery, usePersisted } from "@/lib/hooks";
 import { handleOpenRouterCallback } from "@/lib/ai";
-import type { Sample } from "@/lib/samples";
+import { SAMPLES, type Sample } from "@/lib/samples";
+import { parseDeepLink, stripDeepLink } from "@/lib/deeplink";
 import { Button, IconButton, cx } from "@/components/ui";
+import { Logo as BrandMark } from "@/components/Logo";
+import { BRAND } from "@/lib/brand";
 import { DropZone, readSvgFile } from "./DropZone";
 import { Stage, type Fonts } from "./Stage";
 import { Timeline } from "./Timeline";
@@ -123,6 +126,24 @@ function StudioInner() {
       set({ style: "glide" });
     } else if (STYLES.find((x) => x.id === options.style)?.inputs === "pair") set({ style: "construct" });
   };
+
+  // Deep links (see src/lib/deeplink.ts): apply ?sample= / ?svg= / ?style= … once on mount, then
+  // drop those params from the URL so a refresh keeps the user's own (persisted) choices.
+  // Runs in the next frame (a callback, not the effect body) and is cancelled on unmount, so
+  // StrictMode's double mount applies it exactly once.
+  useEffect(() => {
+    const link = parseDeepLink(window.location.search);
+    if (!link) return;
+    const id = requestAnimationFrame(() => {
+      if (link.svg) openBefore(link.svg, "Linked logo");
+      else if (link.sample) openSample(link.sample);
+      // After the sample, so an explicit style wins over the sample's default.
+      if (Object.keys(link.options).length) set(link.options);
+      window.history.replaceState(window.history.state, "", stripDeepLink(window.location.href));
+    });
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  }, []);
 
   // paste SVG code anywhere
   useEffect(() => {
@@ -273,10 +294,21 @@ function StudioInner() {
   if (!before || !project || !scene || !editedAnalysis) {
     return (
       <div className="min-h-dvh">
-        <Header />
-        <m.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={springSoft}>
-          <DropZone onSvg={openBefore} onSample={openSample} error={importError} />
-        </m.div>
+        <Header contained>
+          <LandingNav onTry={() => openSample(SAMPLES[0])} />
+        </Header>
+        <div>
+          <DropZone
+            onSvg={openBefore}
+            onSample={openSample}
+            onOpenStyle={(s, style) => {
+              openSample(s);
+              set({ style });
+            }}
+            error={importError}
+            fonts={fonts}
+          />
+        </div>
       </div>
     );
   }
@@ -453,19 +485,17 @@ function StudioInner() {
   );
 }
 
-function Header({ children }: { children?: React.ReactNode }) {
+function Header({ children, contained }: { children?: React.ReactNode; contained?: boolean }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas/90 px-3 backdrop-blur sm:px-4">
-      <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-[-0.01em] text-ink" aria-label="Construct — home">
-        <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
-          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M3 17H21M8 3.5V20.5" stroke="var(--color-accent)" strokeWidth="1.6" strokeLinecap="round" />
-          <rect x="6.6" y="15.6" width="2.8" height="2.8" fill="#fff" stroke="currentColor" strokeWidth="1.2" />
-        </svg>
-        <span className="hidden text-[15px] sm:inline">Construct</span>
+    <header className="sticky top-0 z-40 shrink-0 border-b border-line bg-canvas/85 backdrop-blur">
+      <div className={cx("flex h-14 items-center gap-3", contained ? "mx-auto max-w-[1080px] px-5 sm:px-8" : "px-3 sm:px-4")}>
+      <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-[-0.01em] text-ink" aria-label={`${BRAND} home`}>
+        <BrandMark className="size-6" morph={contained} delay={250} />
+        <span className={cx("text-[15px]", !contained && "hidden sm:inline")}>{BRAND}</span>
       </Link>
-      {children && <span className="h-5 w-px bg-line" />}
+      {children && !contained && <span className="h-5 w-px bg-line" />}
       {children}
+      </div>
     </header>
   );
 }
@@ -477,4 +507,26 @@ function readFonts(): Fonts {
   const sans = cs.getPropertyValue("--font-geist-sans").trim();
   const mono = cs.getPropertyValue("--font-geist-mono").trim();
   return sans ? { sans: `${sans}, system-ui, sans-serif`, mono: `${mono || "ui-monospace"}, monospace` } : fallback;
+}
+
+/** Landing-only header links: jump to a section, or open our own mark in the studio. */
+function LandingNav({ onTry }: { onTry: () => void }) {
+  const links = [
+    { href: "#styles", label: "Styles" },
+    { href: "#features", label: "Features" },
+    { href: "#privacy", label: "Privacy" },
+    { href: "#faq", label: "FAQ" },
+  ];
+  return (
+    <nav aria-label="Page" className="ml-auto flex items-center gap-1">
+      {links.map((l) => (
+        <a key={l.href} href={l.href} className="hidden h-8 items-center rounded-lg px-2.5 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-black/[0.04] hover:text-ink sm:flex">
+          {l.label}
+        </a>
+      ))}
+      <Button variant="primary" size="sm" onClick={onTry} className="ml-1.5">
+        Try it now
+      </Button>
+    </nav>
+  );
 }

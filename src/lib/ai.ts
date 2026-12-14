@@ -6,7 +6,7 @@
 export type ProviderId = "openrouter" | "gemini" | "puter";
 
 export const PROVIDERS: Record<ProviderId, { name: string; how: string }> = {
-  openrouter: { name: "OpenRouter", how: "Sign in — uses free models" },
+  openrouter: { name: "OpenRouter", how: "Sign in to use free models" },
   gemini: { name: "Google Gemini", how: "Paste a free key from AI Studio" },
   puter: { name: "Puter", how: "Sign in to a free Puter account" },
 };

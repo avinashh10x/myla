@@ -187,7 +187,7 @@ export function DescribePanel({ project, fit, onFit }: { project: Project; fit: 
               </li>
             ))}
           </ul>
-          {fit.score < 0.8 && <p className="mt-2 text-xs text-muted">Try another wording — mention cuts for straight slices and holes for counters.</p>}
+          {fit.score < 0.8 && <p className="mt-2 text-xs text-muted">Try another wording. Mention cuts for straight slices and holes for counters.</p>}
         </div>
       )}
     </Section>

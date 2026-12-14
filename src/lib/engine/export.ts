@@ -1,6 +1,6 @@
 import type { Item, Key, Scene, Track } from "./scene";
 import { EASE_BEZIER, evalNum, evalPt } from "./scene";
-import { renderFrame, viewAt, LAYER_ORDER, type RenderOpts } from "./render";
+import { renderFrame, viewAt, inPass, LAYER_ORDER, type RenderOpts, type RenderPass } from "./render";
 import { pointsToD } from "./path";
 
 export type Progress = (fraction: number) => void;
@@ -44,15 +44,21 @@ export async function exportVideo(
   const { W, H } = outputSize(scene, o.longSide ?? 1920);
   const fps = o.fps ?? 30;
   const canvas = canvasFor(W, H);
-  const g = canvas.getContext("2d")!;
-  const codecs = o.format === "mp4" ? (["avc", "hevc"] as const) : (["vp9", "vp8", "av1"] as const);
+  const g = canvas.getContext("2d", { alpha: !!o.render?.transparent })!;
+  const alpha = o.format === "webm" && !!o.render?.transparent;
+  const codecs = o.format === "mp4" ? (["avc", "hevc"] as const) : alpha ? (["vp9"] as const) : (["vp9", "vp8", "av1"] as const);
   const codec = await mb.getFirstEncodableVideoCodec([...codecs], { width: W, height: H });
-  if (!codec) throw new Error(`This browser can't encode ${o.format.toUpperCase()} at ${W}×${H}. Try a smaller size, the other format, or GIF.`);
+  if (!codec)
+    throw new Error(
+      alpha
+        ? "This browser can't encode transparent WebM (VP9). Try a PNG sequence instead."
+        : `This browser can't encode ${o.format.toUpperCase()} at ${W}×${H}. Try a smaller size, the other format, or GIF.`,
+    );
   const output = new mb.Output({
     format: o.format === "mp4" ? new mb.Mp4OutputFormat({ fastStart: "in-memory" }) : new mb.WebMOutputFormat(),
     target: new mb.BufferTarget(),
   });
-  const source = new mb.CanvasSource(canvas, { codec, quality: mb.QUALITY_HIGH, keyFrameInterval: 2 });
+  const source = new mb.CanvasSource(canvas, { codec, quality: mb.QUALITY_HIGH, keyFrameInterval: 2, ...(alpha ? { alpha: "keep" as const } : {}) });
   output.addVideoTrack(source, { frameRate: fps });
   await output.start();
   const frames = Math.max(1, Math.round(scene.duration * fps));
@@ -71,6 +77,140 @@ export async function exportVideo(
   const buf = (output.target as InstanceType<typeof mb.BufferTarget>).buffer;
   if (!buf) throw new Error("The video came out empty.");
   return new Blob([buf], { type: o.format === "mp4" ? "video/mp4" : "video/webm" });
+}
+
+// ---------- PNG sequence (ZIP) ----------
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+export function crc32(data: Uint8Array) {
+  let c = 0xffffffff;
+  for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** A minimal STORE-only ZIP writer. PNGs are already compressed, so deflating them again gains nothing. */
+export function zip(files: { name: string; data: Uint8Array }[]): Blob {
+  const enc = new TextEncoder();
+  const parts: BlobPart[] = [];
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.data);
+    const local = new Uint8Array(30 + name.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 0, true); // stored
+    lv.setUint16(12, 0x21, true); // 1980-01-01
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, f.data.length, true);
+    lv.setUint32(22, f.data.length, true);
+    lv.setUint16(26, name.length, true);
+    local.set(name, 30);
+    const cd = new Uint8Array(46 + name.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(14, 0x21, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, f.data.length, true);
+    cv.setUint32(24, f.data.length, true);
+    cv.setUint16(28, name.length, true);
+    cv.setUint32(42, offset, true);
+    cd.set(name, 46);
+    central.push(cd);
+    parts.push(local as BlobPart, f.data as BlobPart);
+    offset += local.length + f.data.length;
+  }
+  const cdSize = central.reduce((s, c) => s + c.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...parts, ...(central as BlobPart[]), end as BlobPart], { type: "application/zip" });
+}
+
+/** Every frame as a numbered PNG inside a ZIP — drops straight into After Effects, Premiere, Resolve or Final Cut. */
+export async function exportPngSequence(
+  scene: Scene,
+  o: { longSide?: number; fps?: number; name?: string; onProgress?: Progress; signal?: AbortSignal; render?: RenderOpts } = {},
+): Promise<Blob> {
+  const { W, H } = outputSize(scene, o.longSide ?? 1920);
+  const fps = o.fps ?? 30;
+  const c = canvasFor(W, H);
+  const g = c.getContext("2d")!;
+  const frames = Math.max(1, Math.round(scene.duration * fps));
+  const pad = Math.max(4, String(frames).length);
+  const base = o.name ?? "frame";
+  const files: { name: string; data: Uint8Array }[] = [];
+  for (let i = 0; i < frames; i++) {
+    if (o.signal?.aborted) throw new DOMException("Export cancelled.", "AbortError");
+    renderFrame(g, scene, i / fps, W, H, o.render);
+    const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't create a frame."))), "image/png"));
+    files.push({ name: `${base}_${String(i).padStart(pad, "0")}.png`, data: new Uint8Array(await blob.arrayBuffer()) });
+    o.onProgress?.((i + 1) / frames);
+  }
+  return zip(files);
+}
+
+// ---------- markers ----------
+
+export type MarkerFormat = "csv" | "edl" | "youtube" | "json";
+
+/** HH:MM:SS:FF at an integer frame rate (non-drop-frame). */
+export function timecode(t: number, fps: number) {
+  const total = Math.round(t * fps);
+  const f = total % fps;
+  const s = Math.floor(total / fps);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(f)}`;
+}
+
+/** The scene's chapters (detect, guides, draw, fill...) as markers an editor can import. */
+export function exportMarkers(scene: Scene, format: MarkerFormat, fps = 30, title = "Logo"): string {
+  const marks = [...scene.chapters].sort((a, b) => a.t - b.t).filter((c) => c.t <= scene.duration + 1e-6);
+  if (format === "json") {
+    return JSON.stringify(
+      { title, fps, duration: +scene.duration.toFixed(3), markers: marks.map((m) => ({ time: +m.t.toFixed(3), frame: Math.round(m.t * fps), timecode: timecode(m.t, fps), label: m.label })) },
+      null,
+      2,
+    );
+  }
+  if (format === "csv") {
+    const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+    return ["Name,Start,Frame,Seconds", ...marks.map((m) => `${q(m.label)},${timecode(m.t, fps)},${Math.round(m.t * fps)},${m.t.toFixed(3)}`)].join("\n") + "\n";
+  }
+  if (format === "youtube") {
+    const mmss = (t: number) => {
+      const s = Math.floor(t);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+    // YouTube needs the first chapter at 0:00
+    const list = marks.length && marks[0].t > 0.5 ? [{ t: 0, label: "Intro" }, ...marks] : marks;
+    return list.map((m, i) => `${i === 0 ? "0:00" : mmss(m.t)} ${m.label}`).join("\n") + "\n";
+  }
+  // DaVinci Resolve marker EDL (Timeline > Import > Timeline Markers from EDL)
+  const lines = [`TITLE: ${title}`, "FCM: NON-DROP FRAME", ""];
+  marks.forEach((m, i) => {
+    const a = timecode(m.t, fps), b = timecode(m.t + 1 / fps, fps);
+    lines.push(`${String(i + 1).padStart(3, "0")}  001      V     C        ${a} ${b} ${a} ${b}`);
+    lines.push(` |C:ResolveColorBlue |M:${m.label.replace(/\|/g, "/")} |D:1`, "");
+  });
+  return lines.join("\n");
 }
 
 // ---------- GIF ----------
@@ -140,7 +280,12 @@ function keyframes(track: Track<number>, D: number, decl: (v: number) => string)
 }
 
 /** Builds a self-contained animated SVG: CSS keyframes for opacity, drawing and motion; SMIL for shape morphs. */
-export function exportAnimatedSvg(scene: Scene, longSide = 1000, fonts = { sans: "system-ui, sans-serif", mono: "ui-monospace, monospace" }): string {
+export function exportAnimatedSvg(
+  scene: Scene,
+  longSide = 1000,
+  fonts = { sans: "system-ui, sans-serif", mono: "ui-monospace, monospace" },
+  o: { transparent?: boolean; pass?: RenderPass } = {},
+): string {
   const { W, H } = outputSize(scene, longSide);
   const D = Math.max(0.01, scene.duration);
   const css: string[] = [];
@@ -167,7 +312,7 @@ export function exportAnimatedSvg(scene: Scene, longSide = 1000, fonts = { sans:
 
   const world: string[] = [];
   const screen: string[] = [];
-  const items = [...scene.items].sort((a, b) => LAYER_ORDER.indexOf(a.layer) - LAYER_ORDER.indexOf(b.layer));
+  const items = scene.items.filter((it) => inPass(it.layer, o.pass)).sort((a, b) => LAYER_ORDER.indexOf(a.layer) - LAYER_ORDER.indexOf(b.layer));
 
   for (const it of items) {
     const id = `i${uid++}`;
@@ -320,8 +465,7 @@ export function exportAnimatedSvg(scene: Scene, longSide = 1000, fonts = { sans:
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
 <style>${css.join("\n")}</style>
-<rect width="${W}" height="${H}" fill="${scene.bg}"/>
-<g${camAttr}>
+${o.transparent ? "" : `<rect width="${W}" height="${H}" fill="${scene.bg}"/>\n`}<g${camAttr}>
 ${world.join("\n")}
 </g>
 ${screen.join("\n")}

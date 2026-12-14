@@ -18,7 +18,7 @@ const TW = 112, TH = 63;
  * The moment that shows what a style is about — never its ending, since every style ends on the
  * same finished logo. Found from the scene's chapters so it adapts to each logo.
  */
-function heroTime(style: StyleId, scene: Scene): number {
+export function heroTime(style: StyleId, scene: Scene): number {
   const ch = (label: string | RegExp, nth = 0) =>
     scene.chapters.filter((c) => (typeof label === "string" ? c.label === label : label.test(c.label)))[nth]?.t;
   const D = scene.duration;
@@ -162,7 +162,7 @@ export function StyleGallery({
                         {on && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}
                       </span>
                       <span className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted">
-                        {needsPair ? "Needs a before and an after version — click to add the second file." : s.blurb}
+                        {needsPair ? "Needs a before and an after version. Click to add the second file." : s.blurb}
                       </span>
                     </span>
                   </button>
