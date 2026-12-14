@@ -3,7 +3,7 @@ import type { Model, Part } from "../parts";
 import { UNIT } from "../parts";
 import type { Analysis, Metrics } from "../analysis";
 import type { Ctx } from "./common";
-import { cameraCut, cameraTo, fillColor, mark, settleConstruction, titleItem } from "./common";
+import { cameraCut, cameraTo, fillColor, mark, settleConstruction, titleItem, toolKind } from "./common";
 import type { Ring, Track } from "../scene";
 import { fade, ramp } from "../scene";
 import { iou, pairShapes } from "../morph";
@@ -165,7 +165,8 @@ export function glide(ctx: PairCtx, perGlyph = false): number {
   }
   mark(ctx, t, "After");
   cameraTo(ctx, t, null, 1 * ctx.k);
-  titleItem(ctx, "After", t + 0.6 * ctx.k, 1.6);
+  // at a fast pace the title is shortened so it has faded out by the end; nothing may still move when the scene is over
+  titleItem(ctx, "After", t + 0.6 * ctx.k, Math.min(1.6, 2 * ctx.k - 0.3));
   settleConstruction(ctx, t, 0.0);
   return t + 2.6 * ctx.k;
 }
@@ -181,7 +182,8 @@ export function hyper(ctx: PairCtx): number {
   const flips: { c: (typeof moving)[number]; keys: { t: number; side: "before" | "after"; ease?: "step" }[] }[] = moving.map((c) => ({ c, keys: [{ t: 0, side: "before" }] }));
   moving.forEach((c, i) => {
     mark(ctx, t, LABEL[c.kind]);
-    cameraCut(ctx, t, pad(c.bounds, 0.25), 1.1);
+    // with camera moves off, the flips play in place on the whole logo
+    if (ctx.o.camera) cameraCut(ctx, t, pad(c.bounds, 0.25), 1.1);
     const f = flips[i];
     for (let k = 0; k < 4; k++) {
       const side = k % 2 === 0 ? "after" : "before";
@@ -194,15 +196,17 @@ export function hyper(ctx: PairCtx): number {
     t += 5.5 * beat;
   });
   for (const f of flips) changeMorph(ctx, f.c, f.keys);
-  cameraCut(ctx, t, null);
+  if (ctx.o.camera) cameraCut(ctx, t, null);
   mark(ctx, t, "After");
   tag(ctx, "AFTER", t, 1.8 * ctx.k);
   return t + 2.2 * ctx.k;
 }
 
+/** The BEFORE / AFTER caption of Quick cuts. It is this style's step title, so the Step titles setting controls it. */
 function tag(ctx: Ctx, text: string, t: number, dur: number) {
+  if (!ctx.o.titles) return;
   ctx.items.push({
-    id: `tag-${text}-${t.toFixed(3)}`, type: "text", layer: "labels", screen: true, at: { x: 0.05, y: 0.08 }, text,
+    id: `tag-${text}-${t.toFixed(3)}`, type: "text", layer: "titles", screen: true, at: { x: 0.05, y: 0.08 }, text,
     color: text === "AFTER" ? ctx.pal.accent : ctx.pal.label, size: 14, weight: 700, mono: true, align: "left", baseline: "top",
     opacity: [{ t: 0, v: 0 }, { t, v: 1, ease: "step" }, { t: t + dur, v: 0, ease: "step" }],
   });
@@ -239,7 +243,7 @@ export function minorPair(ctx: PairCtx): number {
   }
   pos.push({ t: t + 0.5 * ctx.k, v: start, ease: "inOut" });
   if (ctx.o.tool !== "none")
-    ctx.items.push({ id: "cursor", type: "tool", layer: "tool", kind: "cursor", pos, press, color: ctx.pal.outline, accent: ctx.pal.accent, opacity: fade(0.4, 0.3, 1, { at: t + 0.4 * ctx.k }) });
+    ctx.items.push({ id: "cursor", type: "tool", layer: "tool", kind: toolKind(ctx), pos, press, color: ctx.pal.outline, accent: ctx.pal.accent, opacity: fade(0.4, 0.3, 1, { at: t + 0.4 * ctx.k }) });
   cameraTo(ctx, t, null, 0.9 * ctx.k);
   mark(ctx, t, "After");
   return t + 2.2 * ctx.k;

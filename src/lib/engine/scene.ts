@@ -94,7 +94,7 @@ export function ramp(a: number, b: number, ease: Ease = "inOut"): Track<number> 
 // ---------- scene items ----------
 
 export type Layer =
-  | "guides" | "circles" | "outline" | "anchors" | "handles" | "fill" | "measures" | "labels" | "tool";
+  | "guides" | "circles" | "outline" | "anchors" | "handles" | "fill" | "measures" | "labels" | "titles" | "tool";
 
 export type Ring = Pt[];
 
@@ -185,6 +185,8 @@ export type Item =
       bg?: string;
       /** Anchored in screen space (titles), not logo space. */
       screen?: boolean;
+      /** Screen text only: extra offset down, in px at a 1000px-wide output. It grows with the text size. */
+      dy?: number;
     })
   | (Base & {
       type: "tool";
@@ -193,21 +195,71 @@ export type Item =
       color: string;
       accent: string;
       press?: Track<number>; // 0..1, cursor click / pen pressure
+      /**
+       * Set when several tools share the work. The glyph's outline takes `color`, and `name` (when given) shows
+       * in a small tag beside it, in `color` with `ink` text.
+       */
+      crew?: { color: string; ink: string; name?: string };
     });
 
 export type Camera = { x: number; y: number; zoom: number };
+
+/** Size multipliers and the backdrop. Read by the canvas renderer and the SVG export, so stories never see them. */
+export type Look = {
+  /** Multiplies every stroke width. */
+  line: number;
+  /** Multiplies every text size. */
+  text: number;
+  /** Multiplies the pen or cursor. */
+  tool: number;
+  backdrop: { kind: "dots" | "grid"; color: string; /** Spacing in world units. */ step: number } | null;
+};
+
+export const PLAIN_LOOK: Look = { line: 1, text: 1, tool: 1, backdrop: null };
+export const lookOf = (scene: Pick<Scene, "look">): Look => scene.look ?? PLAIN_LOOK;
 
 export type Scene = {
   /** World rectangle shown at zoom 1 (already matches the output aspect). */
   frame: Bounds;
   bg: string;
+  /** Leave out for multipliers of 1 and no backdrop. */
+  look?: Look;
   duration: number;
   loop: boolean;
   camera: { x: Track<number>; y: Track<number>; zoom: Track<number> };
   items: Item[];
-  /** Named moments, shown on the timeline. */
-  chapters: { t: number; label: string }[];
+  /** The steps of the animation, in order. Shown on the timeline, where each one can be switched off. */
+  chapters: Chapter[];
 };
+
+/**
+ * One step of the animation. It runs from `t` to the next step's `t` (the last one runs to the end).
+ * `id` stays the same when the scene is rebuilt with other settings, so a stored list of skipped steps keeps its meaning.
+ * A skipped step is still listed, at the short moment it was collapsed to (see `skip.ts`).
+ */
+export type Chapter = { t: number; label: string; id: string; skipped?: boolean };
+
+const TRACK_KEYS = ["draw", "fillOpacity", "scale", "pos", "press", "shapes", "move"];
+
+/** Applies `fn` to the time of every key in a scene, to the step marks and to the duration. */
+export function mapTimes(scene: Scene, fn: (t: number) => number): Scene {
+  const rt = <T,>(tr?: Track<T>): Track<T> | undefined => tr?.map((k) => ({ ...k, t: fn(k.t) }));
+  const items = scene.items.map((it) => {
+    const out: Record<string, unknown> = { ...it, opacity: rt(it.opacity) };
+    for (const key of TRACK_KEYS) {
+      const v = (it as Record<string, unknown>)[key];
+      if (Array.isArray(v)) out[key] = rt(v as Track<unknown>);
+    }
+    return out as Item;
+  });
+  return {
+    ...scene,
+    duration: fn(scene.duration),
+    items,
+    camera: { x: rt(scene.camera.x)!, y: rt(scene.camera.y)!, zoom: rt(scene.camera.zoom)! },
+    chapters: scene.chapters.map((c) => ({ ...c, t: fn(c.t) })),
+  };
+}
 
 export function cameraAt(scene: Scene, t: number): Camera {
   const cx = scene.frame.x + scene.frame.w / 2, cy = scene.frame.y + scene.frame.h / 2;

@@ -5,7 +5,7 @@ import type { Scene } from "@/lib/engine/scene";
 import type { Analysis } from "@/lib/engine/analysis";
 import type { Model } from "@/lib/engine/parts";
 import type { Palette } from "@/lib/engine/options";
-import type { Edits } from "@/lib/engine/edits";
+import { describeSelection, type Edits } from "@/lib/engine/edits";
 import { renderFrame } from "@/lib/engine/render";
 import { hitTest, renderEditor, toWorld, viewAt, type Hit } from "@/lib/engine/editor";
 import type { Clock } from "@/lib/clock";
@@ -26,6 +26,7 @@ export function Stage({
   onSelect,
   onEdit,
   onBeginDrag,
+  onScale,
 }: {
   scene: Scene;
   clock: Clock;
@@ -36,14 +37,18 @@ export function Stage({
   palette: Palette;
   selected: string | null;
   onSelect: (id: string | null) => void;
-  /** Called during a drag with the edited value; the parent stores it without a history entry until drag end. */
-  onEdit: (fn: (e: Edits) => Edits, commit: boolean) => void;
+  /** Called on every move of a drag; the parent applies it without adding undo steps. */
+  onEdit: (fn: (e: Edits) => Edits) => void;
+  /** Called once per drag, when the pointer first really moves. This is where the parent records one undo step. A plain click never calls it. */
   onBeginDrag: () => void;
+  /** Reports how many screen pixels one unit of the logo takes in the guide editor, so a key press can move a guide by one pixel. */
+  onScale?: (pixelsPerUnit: number) => void;
 }) {
   const [box, size] = useSize<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const drag = useRef<{ hit: Hit; start: { x: number; y: number }; orig: { x: number; y: number; r: number } } | null>(null);
+  const drag = useRef<{ hit: Hit; start: { x: number; y: number }; down: { x: number; y: number }; orig: { x: number; y: number; r: number }; moved: boolean } | null>(null);
+  const [failed, setFailed] = useState<Scene | null>(null);
 
   // Fit the frame inside the available box, keeping the scene's aspect.
   const aspect = scene.frame.w / scene.frame.h;
@@ -61,13 +66,27 @@ export function Stage({
     c.height = Math.round(H * dpr);
     const g = c.getContext("2d")!;
     const draw = () => {
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (editing) renderEditor(g, scene, model, analysis, palette, W, H, selected, hover);
-      else renderFrame(g, scene, clock.t, W, H, { fonts });
+      // A frame that can't be drawn must not take the page down with it.
+      try {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (editing) renderEditor(g, scene, model, analysis, palette, W, H, selected, hover);
+        else renderFrame(g, scene, clock.t, W, H, { fonts });
+      } catch {
+        setFailed(scene);
+      }
     };
     draw();
     return clock.subscribe(draw);
   }, [scene, clock, fonts, W, H, editing, model, analysis, palette, selected, hover]);
+
+  useEffect(() => {
+    if (W > 0 && H > 0) onScale?.(viewAt(scene, 0, W, H).s);
+  }, [scene, W, H, onScale]);
+
+  // Fixing guides starts with the keyboard on the canvas: Tab picks a guide and the arrow keys move it.
+  useEffect(() => {
+    if (editing) canvas.current?.focus({ preventScroll: true });
+  }, [editing]);
 
   const local = (e: React.PointerEvent) => {
     const r = canvas.current!.getBoundingClientRect();
@@ -83,8 +102,8 @@ export function Stage({
     const g = analysis.guides.find((x) => x.id === hit.id);
     const c = analysis.circles.find((x) => x.id === hit.id);
     const v = viewAt(scene, 0, W, H);
-    drag.current = { hit, start: toWorld(v, p), orig: g ? { x: g.at.x, y: g.at.y, r: 0 } : { x: c!.cx, y: c!.cy, r: c!.r } };
-    onBeginDrag();
+    if (!g && !c) return;
+    drag.current = { hit, start: toWorld(v, p), down: p, orig: g ? { x: g.at.x, y: g.at.y, r: 0 } : { x: c!.cx, y: c!.cy, r: c!.r }, moved: false };
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
   };
 
@@ -95,6 +114,12 @@ export function Stage({
     if (!d) {
       setHover(hitTest(scene, analysis, W, H, p, 8)?.id ?? null);
       return;
+    }
+    // A click often wobbles a pixel or two. It becomes a drag (and one undo step) only past that.
+    if (!d.moved) {
+      if (Math.hypot(p.x - d.down.x, p.y - d.down.y) < (e.pointerType === "touch" ? 6 : 3)) return;
+      d.moved = true;
+      onBeginDrag();
     }
     const v = viewAt(scene, 0, W, H);
     const w = toWorld(v, p);
@@ -111,11 +136,10 @@ export function Stage({
       else if (d.hit.axis === "x") moved[id] = { ...moved[id], x: d.orig.x + dx };
       else moved[id] = { x: d.orig.x + dx, y: d.orig.y + dy };
       return { ...ed, moved };
-    }, false);
+    });
   };
 
   const onUp = () => {
-    if (drag.current) onEdit((e) => e, true);
     drag.current = null;
   };
 
@@ -134,9 +158,22 @@ export function Stage({
           editing && (hover ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"),
           editing && "touch-none",
         )}
-        role="img"
-        aria-label={editing ? "Guide editor. Click a guide or circle to select it; drag to move it." : "Animation preview"}
+        // Only the guide editor takes the keyboard. The marker lets the key handler tell Tab on the canvas from Tab elsewhere.
+        tabIndex={editing ? 0 : undefined}
+        data-guide-editor={editing ? "" : undefined}
+        role={editing ? "application" : "img"}
+        aria-label={editing ? "Guide editor. Press Tab to select a guide or circle, the arrow keys to move it, and Delete to remove it." : "Animation preview"}
       />
+      {editing && (
+        <p className="sr-only" aria-live="polite">
+          {describeSelection(analysis, selected)}
+        </p>
+      )}
+      {failed === scene && (
+        <p role="alert" className="absolute inset-x-6 top-1/2 mx-auto max-w-sm -translate-y-1/2 rounded-xl bg-panel px-4 py-3 text-center text-sm text-ink shadow-pop ring-1 ring-line">
+          This animation couldn&apos;t be drawn. Pick another style or try a different logo.
+        </p>
+      )}
     </div>
   );
 }

@@ -85,9 +85,9 @@ export function StyleGallery({
   const [hover, setHover] = useState<StyleId | null>(null);
   const hasPair = !!project.after;
 
-  // Thumbnails depend only on what they show. Margin, length, pace, tool etc. don't rebuild them.
-  const { theme, density, focus, layers, colors, pairAlign, tool } = options;
-  const thumbKey = JSON.stringify({ theme, density, focus, layers, colors, pairAlign, tool });
+  // Thumbnails depend only on what they show. Margin, length, pace, the wait and the hold don't rebuild them.
+  const { theme, density, focus, layers, colors, pairAlign, tool, cursors, lineWeight, textSize, toolSize, backdrop } = options;
+  const thumbKey = JSON.stringify({ theme, density, focus, layers, colors, pairAlign, tool, cursors, lineWeight, textSize, toolSize, backdrop });
   const thumbOptions = useMemo(
     () => ({ ...(JSON.parse(thumbKey) as Partial<Options>) }),
     [thumbKey],
@@ -162,7 +162,7 @@ export function StyleGallery({
                         {on && <span className="size-1.5 rounded-full bg-accent" aria-hidden />}
                       </span>
                       <span className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted">
-                        {needsPair ? "Needs a before and an after version — click to add the second file." : s.blurb}
+                        {needsPair ? "Needs a before and an after version. Click to add the second file." : s.blurb}
                       </span>
                     </span>
                   </button>

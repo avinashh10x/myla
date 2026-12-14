@@ -1,17 +1,25 @@
 import type { Pt } from "./types";
-import type { Item, Layer, Ring, Scene } from "./scene";
-import { cameraAt, evalIndex, evalNum, evalPt, partialRing } from "./scene";
+import type { Item, Layer, Look, Ring, Scene } from "./scene";
+import { cameraAt, evalIndex, evalNum, evalPt, lookOf, partialRing } from "./scene";
 import { lerpShape } from "./morph";
 
-export const LAYER_ORDER: Layer[] = ["fill", "guides", "circles", "outline", "measures", "handles", "anchors", "labels", "tool"];
+export const LAYER_ORDER: Layer[] = ["fill", "guides", "circles", "outline", "measures", "handles", "anchors", "labels", "titles", "tool"];
+
+/** How strongly the backdrop pattern shows, and how big its marks are (px at a 1000px-wide output). */
+export const BACKDROP = { dots: { alpha: 0.7, r: 1 }, grid: { alpha: 0.4, w: 0.6 } } as const;
+
+/** Dashes stretch with heavier lines so the gaps never close up; lighter lines keep the normal pattern. */
+export const dashScale = (look: Look) => Math.max(1, look.line);
 
 export type RenderOpts = {
   fonts?: { sans: string; mono: string };
   /** Highlight an item (guide editor). */
   highlight?: string | null;
+  /** Clear to transparent instead of painting the scene background (still-image export). */
+  transparent?: boolean;
 };
 
-type View = { s: number; ox: number; oy: number; px: number; W: number; H: number };
+type View = { s: number; ox: number; oy: number; px: number; W: number; H: number; look: Look };
 
 /** Sorts once per scene; cached on the scene object. */
 const sortedCache = new WeakMap<Scene, Item[]>();
@@ -27,7 +35,7 @@ function sorted(scene: Scene) {
 export function viewAt(scene: Scene, t: number, W: number, H: number): View {
   const cam = cameraAt(scene, t);
   const s = Math.min(W / scene.frame.w, H / scene.frame.h) * cam.zoom;
-  return { s, ox: W / 2 - cam.x * s, oy: H / 2 - cam.y * s, px: Math.min(W, H * (scene.frame.w / scene.frame.h)) / 1000, W, H };
+  return { s, ox: W / 2 - cam.x * s, oy: H / 2 - cam.y * s, px: Math.min(W, H * (scene.frame.w / scene.frame.h)) / 1000, W, H, look: lookOf(scene) };
 }
 
 export const toScreen = (v: View, p: Pt): Pt => ({ x: p.x * v.s + v.ox, y: p.y * v.s + v.oy });
@@ -37,10 +45,14 @@ export function renderFrame(g: CanvasRenderingContext2D, scene: Scene, t: number
   const v = viewAt(scene, t, W, H);
   const fonts = opts.fonts ?? { sans: "system-ui, sans-serif", mono: "ui-monospace, monospace" };
   g.save();
-  g.fillStyle = scene.bg;
-  g.fillRect(0, 0, W, H);
+  if (opts.transparent) g.clearRect(0, 0, W, H);
+  else {
+    g.fillStyle = scene.bg;
+    g.fillRect(0, 0, W, H);
+  }
   g.lineCap = "round";
   g.lineJoin = "round";
+  if (!opts.transparent) drawBackdrop(g, scene, v); // the pattern is part of the background
   for (const it of sorted(scene)) {
     const op = evalNum(it.opacity, t, 1);
     if (op <= 0.002) continue;
@@ -51,7 +63,48 @@ export function renderFrame(g: CanvasRenderingContext2D, scene: Scene, t: number
 }
 
 function setDash(g: CanvasRenderingContext2D, dash: number[] | undefined, v: View) {
-  g.setLineDash(dash ? dash.map((d) => d * v.px) : []);
+  const k = v.px * dashScale(v.look);
+  g.setLineDash(dash ? dash.map((d) => d * k) : []);
+}
+
+/** A sheet of dots or lines fixed to the logo's space, so it travels with the camera like graph paper. */
+function drawBackdrop(g: CanvasRenderingContext2D, scene: Scene, v: View) {
+  const bd = v.look.backdrop;
+  if (!bd || !(bd.step > 0)) return;
+  const step = bd.step * v.s;
+  if (step < 3) return; // too fine to read at this size
+  // one grid point sits on the centre of the frame
+  const cx = (scene.frame.x + scene.frame.w / 2) * v.s + v.ox, cy = (scene.frame.y + scene.frame.h / 2) * v.s + v.oy;
+  const x0 = cx - Math.ceil(cx / step) * step, y0 = cy - Math.ceil(cy / step) * step;
+  g.save();
+  g.setLineDash([]);
+  g.beginPath();
+  if (bd.kind === "dots") {
+    const r = BACKDROP.dots.r * v.px;
+    for (let x = x0; x <= v.W + step; x += step)
+      for (let y = y0; y <= v.H + step; y += step) {
+        g.moveTo(x + r, y);
+        g.arc(x, y, r, 0, 2 * Math.PI);
+      }
+    g.globalAlpha = BACKDROP.dots.alpha;
+    g.fillStyle = bd.color;
+    g.fill();
+  } else {
+    for (let x = x0; x <= v.W + step; x += step) {
+      g.moveTo(x, 0);
+      g.lineTo(x, v.H);
+    }
+    for (let y = y0; y <= v.H + step; y += step) {
+      g.moveTo(0, y);
+      g.lineTo(v.W, y);
+    }
+    g.globalAlpha = BACKDROP.grid.alpha;
+    g.strokeStyle = bd.color;
+    g.lineWidth = BACKDROP.grid.w * v.px;
+    g.lineCap = "butt";
+    g.stroke();
+  }
+  g.restore();
 }
 
 function ringsPath(rings: Ring[], v: View, closed: boolean): Path2D {
@@ -70,6 +123,8 @@ function ringsPath(rings: Ring[], v: View, closed: boolean): Path2D {
 }
 
 function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fonts: { sans: string; mono: string }, hi: boolean) {
+  // stroke widths in output px, with the line weight setting applied
+  const lw = v.px * v.look.line;
   switch (it.type) {
     case "path": {
       const fo = evalNum(it.fillOpacity, t, it.fill ? 1 : 0);
@@ -85,12 +140,12 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
         if (p <= 0) return;
         const parts = p >= 1 ? it.rings.map((r) => (it.closed ? [...r, r[0]] : r)) : it.rings.map((r) => partialRing(r, it.closed, p));
         g.strokeStyle = it.stroke;
-        g.lineWidth = (it.strokeWidth ?? 1) * v.px * (hi ? 2 : 1);
+        g.lineWidth = (it.strokeWidth ?? 1) * lw * (hi ? 2 : 1);
         setDash(g, it.dash, v);
         if (it.glow) {
           g.save();
           g.shadowColor = it.stroke;
-          g.shadowBlur = 8 * v.px;
+          g.shadowBlur = 8 * lw;
         }
         g.stroke(ringsPath(parts, v, false));
         if (it.glow) g.restore();
@@ -109,7 +164,7 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
       }
       if (it.stroke) {
         g.strokeStyle = it.stroke;
-        g.lineWidth = (it.strokeWidth ?? 1) * v.px;
+        g.lineWidth = (it.strokeWidth ?? 1) * lw;
         setDash(g, undefined, v);
         g.stroke(path);
       }
@@ -134,7 +189,7 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
       }
       const sa = toScreen(v, a), sb = toScreen(v, b);
       g.strokeStyle = it.stroke;
-      g.lineWidth = it.strokeWidth * v.px * (hi ? 2.2 : 1);
+      g.lineWidth = it.strokeWidth * lw * (hi ? 2.2 : 1);
       setDash(g, it.dash, v);
       g.beginPath();
       g.moveTo(sa.x, sa.y);
@@ -147,7 +202,7 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
       if (p <= 0) return;
       const c = toScreen(v, { x: it.cx, y: it.cy });
       g.strokeStyle = it.stroke;
-      g.lineWidth = it.strokeWidth * v.px * (hi ? 2.2 : 1);
+      g.lineWidth = it.strokeWidth * lw * (hi ? 2.2 : 1);
       setDash(g, it.dash, v);
       g.beginPath();
       g.arc(c.x, c.y, it.r * v.s, it.start, it.start + 2 * Math.PI * Math.min(1, p));
@@ -173,7 +228,7 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
       g.fill();
       if (it.strokeWidth > 0) {
         g.strokeStyle = it.stroke;
-        g.lineWidth = it.strokeWidth * v.px;
+        g.lineWidth = it.strokeWidth * lw;
         setDash(g, undefined, v);
         g.stroke();
       }
@@ -185,7 +240,7 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
       const sa = toScreen(v, it.a), sbFull = toScreen(v, it.b);
       const sb = { x: sa.x + (sbFull.x - sa.x) * p, y: sa.y + (sbFull.y - sa.y) * p };
       g.strokeStyle = it.stroke;
-      g.lineWidth = it.strokeWidth * v.px;
+      g.lineWidth = it.strokeWidth * lw;
       setDash(g, it.dash, v);
       g.beginPath();
       g.moveTo(sa.x, sa.y);
@@ -204,8 +259,9 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
       return;
     }
     case "text": {
-      const pos = it.screen ? { x: it.at.x * v.W, y: it.at.y * v.H } : toScreen(v, it.at);
-      const size = it.size * v.px * (it.screen ? 1.15 : 1);
+      const ts = v.px * v.look.text;
+      const pos = it.screen ? { x: it.at.x * v.W, y: it.at.y * v.H + (it.dy ?? 0) * ts } : toScreen(v, it.at);
+      const size = it.size * ts * (it.screen ? 1.15 : 1);
       g.font = `${it.weight ?? 500} ${size}px ${it.mono ? fonts.mono : fonts.sans}`;
       g.textAlign = it.align ?? "left";
       g.textBaseline = it.baseline === "top" ? "top" : it.baseline === "bottom" ? "bottom" : "middle";
@@ -229,13 +285,36 @@ function drawItem(g: CanvasRenderingContext2D, it: Item, t: number, v: View, fon
     case "tool": {
       const p = toScreen(v, evalPt(it.pos, t, it.pos[0]?.v ?? { x: 0, y: 0 }));
       const press = evalNum(it.press, t, 0);
-      drawTool(g, it.kind, p, v.px, it.color, it.accent, press);
+      drawTool(g, it.kind, p, v.px, v.look.tool, it.color, it.accent, press, it.crew?.color);
+      if (it.crew?.name && it.kind !== "tip") drawCrewTag(g, p, v.px, v.look.tool, v.look.text, it.crew.name, it.crew.color, it.crew.ink, fonts.mono);
       return;
     }
   }
 }
 
-function drawTool(g: CanvasRenderingContext2D, kind: "pen" | "cursor" | "tip", p: Pt, px: number, color: string, accent: string, press: number) {
+/** Where a crew member's name tag sits, in glyph units from the tool's tip: below and to the right, clear of both glyphs. */
+export const CREW_TAG = { dx: 13, dy: 22, size: 9.5 };
+
+/** The small name tag beside one tool of a crew: the tool's colour, with its letter in the background colour. */
+function drawCrewTag(g: CanvasRenderingContext2D, p: Pt, px: number, toolSize: number, textSize: number, name: string, color: string, ink: string, mono: string) {
+  const s = px * 1.15 * toolSize;
+  const size = CREW_TAG.size * px * textSize;
+  g.save();
+  g.font = `700 ${size}px ${mono}`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const x = p.x + CREW_TAG.dx * s, y = p.y + CREW_TAG.dy * s;
+  const w = Math.max(g.measureText(name).width + size * 0.8, size * 1.5), h = size * 1.5;
+  g.fillStyle = color;
+  g.beginPath();
+  g.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+  g.fill();
+  g.fillStyle = ink;
+  g.fillText(name, x, y + size * 0.04);
+  g.restore();
+}
+
+function drawTool(g: CanvasRenderingContext2D, kind: "pen" | "cursor" | "tip", p: Pt, px: number, size: number, color: string, accent: string, press: number, line = "#111") {
   g.save();
   g.translate(p.x, p.y);
   g.setLineDash([]);
@@ -256,7 +335,8 @@ function drawTool(g: CanvasRenderingContext2D, kind: "pen" | "cursor" | "tip", p
     g.restore();
     return;
   }
-  const s = px * 1.15;
+  // the glowing tip belongs to the line; only the pen and the cursor follow the tool size
+  const s = px * 1.15 * size;
   g.scale(s, s);
   g.lineWidth = 1.3;
   if (kind === "pen") {
@@ -270,7 +350,7 @@ function drawTool(g: CanvasRenderingContext2D, kind: "pen" | "cursor" | "tip", p
     g.lineTo(6, -11);
     g.closePath();
     g.fillStyle = "#fff";
-    g.strokeStyle = "#111";
+    g.strokeStyle = line;
     g.fill();
     g.stroke();
     g.beginPath();
@@ -279,9 +359,9 @@ function drawTool(g: CanvasRenderingContext2D, kind: "pen" | "cursor" | "tip", p
     g.stroke();
     g.beginPath();
     g.arc(0, -10.5, 1.6, 0, 2 * Math.PI);
-    g.fillStyle = "#111";
+    g.fillStyle = line;
     g.fill();
-    g.fillStyle = press > 0.5 ? accent : "#111";
+    g.fillStyle = press > 0.5 ? accent : line;
     g.fillRect(-4.5, -24, 9, 3.5);
   } else {
     if (press > 0.01) {
@@ -300,7 +380,7 @@ function drawTool(g: CanvasRenderingContext2D, kind: "pen" | "cursor" | "tip", p
     g.lineTo(12.4, 12);
     g.closePath();
     g.fillStyle = "#fff";
-    g.strokeStyle = "#111";
+    g.strokeStyle = line;
     g.lineWidth = 1.4;
     g.fill();
     g.stroke();

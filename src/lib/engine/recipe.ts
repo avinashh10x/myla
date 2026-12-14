@@ -67,6 +67,18 @@ function insideSide(p: Part, e: PartEdge): Pt | null {
   return i1 ? p1 : p2;
 }
 
+/** What to call a part on screen when the plan gives it no name: "Letter 2", "Shape 1". Always 1-based. */
+export function partLabel(a: Analysis, partId: number): string {
+  const letters = a.glyphs.filter((g) => g.parts.some((p) => a.letterParts.includes(p)));
+  const i = letters.findIndex((g) => g.parts.includes(partId));
+  return i >= 0 ? `Letter ${i + 1}` : `Shape ${partId + 1}`;
+}
+
+const START_LABEL: Record<Primitive, string> = { rect: "start with a square", circle: "start with a circle", triangle: "start with a triangle" };
+const MOVE_LABEL: Record<Move, string> = {
+  slant: "slant it", rotate: "turn it", stretch: "stretch it", cut: "cut a side", round: "round the corners", hole: "punch a hole", add: "add a piece",
+};
+
 export function solvePart(model: Model, a: Analysis, r: PartRecipe): FittedPart {
   const part = model.parts[r.part];
   const target = targetOf(part);
@@ -83,7 +95,7 @@ export function solvePart(model: Model, a: Analysis, r: PartRecipe): FittedPart 
     const d = Math.min(box.w, box.h) * 0.5 + Math.max(box.w, box.h) * 0.5;
     cur.outers = [primitiveRing("circle", { x: center.x - d / 2, y: center.y - d / 2, w: d, h: d }, 200)];
   }
-  const stages: Stage[] = [{ label: r.label || `start: ${r.start === "rect" ? "square" : r.start}`, shape: cur, score: score(cur) }];
+  const stages: Stage[] = [{ label: START_LABEL[r.start], shape: cur, score: score(cur) }];
   const usedEdges = new Set<PartEdge>();
   let holeIdx = 0;
 
@@ -166,11 +178,11 @@ export function solvePart(model: Model, a: Analysis, r: PartRecipe): FittedPart 
       }
     }
     cur = next;
-    stages.push({ label: st.label || st.do, shape: cur, score: score(cur) });
+    stages.push({ label: st.label || MOVE_LABEL[st.do], shape: cur, score: score(cur) });
   }
   const pre = stages.at(-1)!.score;
   stages.push({ label: "snap to the outline", shape: target, score: 1 });
-  return { part: part.id, label: r.label || `part ${part.id}`, stages, score: pre };
+  return { part: part.id, label: r.label || partLabel(a, part.id), stages, score: pre };
 }
 
 function insideCur(p: Pt, s: ShapeRings) {
@@ -255,6 +267,8 @@ export class RecipeError extends Error {}
 
 /** Extracts and validates a recipe from an AI reply. */
 export function parseRecipe(text: string, partCount: number): Recipe {
+  // A name is only worth showing if it says more than the part number does.
+  const name = (v: unknown) => (typeof v === "string" && v.trim() && !/^(part|shape|piece)?\s*#?\d+$/i.test(v.trim()) ? v.trim().slice(0, 40) : undefined);
   let s = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "");
   const i = s.indexOf("{"), j = s.lastIndexOf("}");
   if (i < 0 || j <= i) throw new RecipeError("The AI didn't reply with a plan.");
@@ -275,12 +289,12 @@ export function parseRecipe(text: string, partCount: number): Recipe {
     const steps: Step[] = (Array.isArray(pr.steps) ? pr.steps : [])
       .map((x: Record<string, unknown>) => ({
         do: x.do as Move,
-        label: typeof x.label === "string" ? x.label.slice(0, 40) : undefined,
+        label: name(x.label),
         shape: x.shape === "rect" ? ("rect" as const) : x.shape === "ellipse" ? ("ellipse" as const) : undefined,
       }))
       .filter((x) => MOVES.includes(x.do))
       .slice(0, 6);
-    if (!parts.some((q) => q.part === part)) parts.push({ part, label: typeof pr.label === "string" ? pr.label.slice(0, 40) : undefined, start, steps });
+    if (!parts.some((q) => q.part === part)) parts.push({ part, label: name(pr.label), start, steps });
   }
   if (!parts.length) throw new RecipeError("The plan's part numbers don't match this logo.");
   return { title: typeof obj.title === "string" ? obj.title.slice(0, 60) : "Construction", summary: typeof obj.summary === "string" ? obj.summary : undefined, parts };

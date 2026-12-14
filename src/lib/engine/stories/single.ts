@@ -1,9 +1,11 @@
 import type { Pt } from "../types";
 import type { Ctx } from "./common";
 import {
-  angleItems, boundsOfParts, cameraTo, circleItems, drawOutlines, fillColor, fillItems, gridItems, guideItems,
-  joinPens, mark, measureItems, settleConstruction, strokesOf, titleItem, toolItem, partD, dimension, superscript,
+  angleItems, boundsOfParts, cameraTo, circleItems, drawOutlines, extraDetail, fillColor, fillItems, gridItems, guideItems,
+  joinPens, mark, measureItems, settleConstruction, strokesOf, titleItem, toolItem, toolKind, partD, dimension, superscript,
+  crewItems, crewSize, drawWithCrew,
 } from "./common";
+import { maxTier } from "../options";
 import type { Ring, Track } from "../scene";
 import { fade, ramp } from "../scene";
 import { UNIT } from "../parts";
@@ -27,12 +29,13 @@ export function construct(ctx: Ctx): number {
   t = circleItems(ctx, t - 0.3 * ctx.k, 1.8 * ctx.k);
   t = angleItems(ctx, t - 0.2 * ctx.k);
   t = measureItems(ctx, t - 0.2 * ctx.k);
+  t = extraDetail(ctx, t - 0.2 * ctx.k);
   mark(ctx, t, "Outline");
   const strokes = strokesOf(ctx);
-  const { end, pen, press } = drawOutlines(ctx, strokes, t + 0.1);
-  toolItem(ctx, pen, press, [t, end]);
-  // follow the pen loosely on big logos with many parts
-  if (ctx.o.camera && ctx.model.parts.length > 3) {
+  const { end, lanes } = drawWithCrew(ctx, strokes, t + 0.1);
+  crewItems(ctx, lanes, [t, end]);
+  // follow the pen loosely on big logos with many parts (a crew works all over at once, so the camera stays wide)
+  if (ctx.o.camera && ctx.model.parts.length > 3 && lanes.length === 1) {
     const half = strokes.length >> 1;
     const first = boundsOfParts(ctx, [...new Set(strokes.slice(0, half).map((s) => s.part))]);
     cameraTo(ctx, t, first, 0.8 * ctx.k);
@@ -64,8 +67,9 @@ export function afterlook(ctx: Ctx): number {
   t = circleItems(ctx, t - 0.4 * ctx.k, 1.4 * ctx.k);
   t = angleItems(ctx, t - 0.3 * ctx.k);
   t = measureItems(ctx, t - 0.3 * ctx.k);
-  const ov = drawOutlines(ctx, strokesOf(ctx), t - 0.2 * ctx.k, { pace: 1800, handles: true });
-  toolItem(ctx, ov.pen, ov.press, [t, ov.end]);
+  t = extraDetail(ctx, t - 0.2 * ctx.k);
+  const ov = drawWithCrew(ctx, strokesOf(ctx), t - 0.2 * ctx.k, { pace: 1800, handles: true });
+  crewItems(ctx, ov.lanes, [t, ov.end]);
   const end = ov.end;
   t = end + 0.4 * ctx.k;
   // bring the logo back up and pull out
@@ -86,7 +90,16 @@ export function golden(ctx: Ctx): number {
   // faint logo underneath for context
   fillItems(ctx, 0, 0.6 * ctx.k, undefined, 0);
   for (const it of ctx.items) if (it.layer === "fill" && it.type === "path") it.fillOpacity = [{ t: 0, v: 0 }, { t: 0.6, v: 0.12 }];
+  const circlesFrom = t;
   t = circleItems(ctx, t + 0.3, 3.2 * ctx.k, { labels: true, strong: true });
+  t = extraDetail(ctx, t - 0.3 * ctx.k, { radii: "unlabelled", box: false });
+  // lean in while the circles draw, as far as the margin allows, and pull back for the size key
+  const b = ctx.a.bounds;
+  const z = Math.min(1.18, 0.92 * Math.min(ctx.frame.w / b.w, ctx.frame.h / b.h));
+  if (ctx.o.camera && z > 1.04 && t > circlesFrom + 0.5) {
+    ctx.camera.zoom.push({ t: circlesFrom, v: 1 }, { t: Math.max(circlesFrom + 0.4, t - 0.2 * ctx.k), v: z, ease: "inOut" });
+    cameraTo(ctx, t, null, 0.8 * ctx.k);
+  }
 
   // size key: concentric reference circles in the corner
   const key = g ? g.steps : ctx.a.circles.slice(0, 5).map((c) => ({ r: c.r, power: -1 }));
@@ -110,8 +123,8 @@ export function golden(ctx: Ctx): number {
     t += key.length * 0.2 * ctx.k + 0.6 * ctx.k;
   }
   mark(ctx, t, "Outline");
-  const gl = drawOutlines(ctx, strokesOf(ctx), t, { pace: 1600, anchors: false });
-  toolItem(ctx, gl.pen, gl.press, [t, gl.end]);
+  const gl = drawWithCrew(ctx, strokesOf(ctx), t, { pace: 1600, anchors: false });
+  crewItems(ctx, gl.lanes, [t, gl.end]);
   const end = gl.end;
   t = end + 0.2;
   mark(ctx, t, "Fill");
@@ -126,6 +139,7 @@ export function continuous(ctx: Ctx): number {
   const total = strokes.reduce((s, k) => s + Math.max(1, ringLen(k.ring, k.closed)), 0);
   const pace = Math.max(700, total / (5.5 * ctx.k)) * ctx.k;
   mark(ctx, 0.2, "Trace");
+  titleItem(ctx, "Single line", 0.3, 2.2, `${strokes.length} outline${strokes.length === 1 ? "" : "s"}, one steady pace`);
   const { end, pen } = drawOutlines(ctx, strokes, 0.4, { pace, anchors: false, glow: true, strokeWidth: 2 });
   if (ctx.o.tool !== "none") toolItem(ctx, pen, [{ t: 0, v: 0 }, { t: 0.4, v: 1 }, { t: end, v: 1 }, { t: end + 0.1, v: 0 }], [0.4, end]);
   // glowing tip that leads the line
@@ -179,13 +193,14 @@ export function shapes(ctx: Ctx): number {
       }
   });
   if (ctx.o.tool !== "none") {
-    const pos: Track<Pt> = [];
-    const press: Track<number> = [{ t: 0, v: 0 }];
-    let free = 0;
+    // Each tool takes the next part it is free for. One tool skips parts while it is busy; a crew catches more of them.
+    const n = Math.min(crewSize(ctx), Math.max(1, parts.length));
+    const lanes = Array.from({ length: n }, () => ({ pen: [] as Track<Pt>, press: [{ t: 0, v: 0 }] as Track<number>, free: 0 }));
     parts.forEach((p, i) => {
       const t0 = t + i * 0.35 * ctx.k;
       const grabAt = t0 + 0.75 * ctx.k, dropAt = t0 + 2.2 * ctx.k;
-      if (grabAt < free) return; // busy with an earlier part
+      const lane = lanes.find((l) => grabAt >= l.free);
+      if (!lane) return; // everyone is busy with an earlier part
       const { A, B } = primitiveMorph(p);
       // drag the point that travels furthest
       let bi = 0, bd = -1;
@@ -193,12 +208,11 @@ export function shapes(ctx: Ctx): number {
         const d = Math.hypot(B[0][k].x - q.x, B[0][k].y - q.y);
         if (d > bd) { bd = d; bi = k; }
       });
-      pos.push({ t: grabAt, v: A[0][bi], ease: "inOut" }, { t: t0 + 0.9 * ctx.k, v: A[0][bi] }, { t: dropAt, v: B[0][bi], ease: "inOut" });
-      press.push({ t: grabAt + 0.05, v: 0 }, { t: t0 + 0.9 * ctx.k, v: 1 }, { t: dropAt, v: 1 }, { t: dropAt + 0.1, v: 0 });
-      free = dropAt + 0.15 * ctx.k;
+      lane.pen.push({ t: grabAt, v: A[0][bi], ease: "inOut" }, { t: t0 + 0.9 * ctx.k, v: A[0][bi] }, { t: dropAt, v: B[0][bi], ease: "inOut" });
+      lane.press.push({ t: grabAt + 0.05, v: 0 }, { t: t0 + 0.9 * ctx.k, v: 1 }, { t: dropAt, v: 1 }, { t: dropAt + 0.1, v: 0 });
+      lane.free = dropAt + 0.15 * ctx.k;
     });
-    // dragging a shape reads as a cursor, even when the pen is chosen
-    if (pos.length) toolItem(ctx, pos, press, [t, free], { kind: "cursor" });
+    crewItems(ctx, lanes, [t, Math.max(...lanes.map((l) => l.free))]);
   }
   // non-fill (stroke) parts simply draw in
   const strokeParts = ctx.model.parts.filter((p) => p.kind !== "fill").map((p) => p.id);
@@ -248,23 +262,37 @@ export function letters(ctx: Ctx): number {
   ctx.o.focus = savedFocus;
   t += 1.2 * ctx.k;
   const per = Math.max(1.4, Math.min(3, 14 / Math.max(1, list.length))) * ctx.k;
-  const passes: { pen: Track<Pt>; press: Track<number> }[] = [];
-  for (const g of list) {
-    mark(ctx, t, `Letter ${g.id + 1}`);
-    if (ctx.o.camera) cameraTo(ctx, t, padded(g.bounds, ctx), 0.5 * ctx.k);
-    const pass = drawOutlines(ctx, strokesOf(ctx, g.parts), t + 0.4 * ctx.k, { pace: 900 / (per / ctx.k / 2.2), idPrefix: `l${g.id}` });
-    passes.push(pass);
-    const end = pass.end;
-    const st = ctx.a.stems.find((s) => s.glyph === g.id);
-    if (st) dimension(ctx, `l-stem-${g.id}`, { x: st.x0, y: st.y }, { x: st.x1, y: st.y }, `${Math.round(st.width)}`, end - 0.4 * ctx.k);
-    fillItems(ctx, end, 0.4 * ctx.k, g.parts, 0);
-    t = Math.max(end + 0.2 * ctx.k, t + per);
+  const detail = maxTier(ctx.o.density);
+  // A crew draws several letters at once, one each, side by side; the close-up takes in all of them.
+  const n = Math.min(crewSize(ctx), list.length);
+  const passes: { pen: Track<Pt>; press: Track<number> }[][] = Array.from({ length: n }, () => []);
+  for (let r = 0; r < list.length; r += n) {
+    const round = list.slice(r, r + n);
+    mark(ctx, t, round.length === 1 ? `Letter ${round[0].id + 1}` : `Letters ${round.map((g) => g.id + 1).join(", ")}`);
+    const box = round.map((g) => g.bounds).reduce((u, b) => ({ x: Math.min(u.x, b.x), y: Math.min(u.y, b.y), w: Math.max(u.x + u.w, b.x + b.w) - Math.min(u.x, b.x), h: Math.max(u.y + u.h, b.y + b.h) - Math.min(u.y, b.y) }));
+    if (ctx.o.camera) cameraTo(ctx, t, padded(box, ctx), 0.5 * ctx.k);
+    let roundEnd = t;
+    round.forEach((g, lane) => {
+      const pass = drawOutlines(ctx, strokesOf(ctx, g.parts), t + 0.4 * ctx.k, { pace: 900 / (per / ctx.k / 2.2), idPrefix: `l${g.id}` });
+      passes[lane].push(pass);
+      const end = pass.end;
+      // Minimal: outlines only. Balanced: the stem width. Everything: the width of the letter too.
+      const st = ctx.a.stems.find((s) => s.glyph === g.id);
+      if (st && detail >= 2) dimension(ctx, `l-stem-${g.id}`, { x: st.x0, y: st.y }, { x: st.x1, y: st.y }, `${Math.round(st.width)}`, end - 0.4 * ctx.k);
+      if (detail >= 3) {
+        const y = g.bounds.y + g.bounds.h + 0.03 * UNIT;
+        dimension(ctx, `l-width-${g.id}`, { x: g.bounds.x, y }, { x: g.bounds.x + g.bounds.w, y }, `${Math.round(g.bounds.w)}`, end - 0.25 * ctx.k);
+      }
+      fillItems(ctx, end, 0.4 * ctx.k, g.parts, 0);
+      roundEnd = Math.max(roundEnd, end);
+    });
+    t = Math.max(roundEnd + 0.2 * ctx.k, t + per);
   }
-  const lp = joinPens(passes);
-  toolItem(ctx, lp.pen, lp.press, [0.4, t]);
+  crewItems(ctx, passes.map((p) => joinPens(p)), [0.4, t]);
   mark(ctx, t, "Word");
   cameraTo(ctx, t, null, 0.9 * ctx.k);
   measureItems(ctx, t + 0.3 * ctx.k);
+  extraDetail(ctx, t + 0.5 * ctx.k, { radii: false });
   settleConstruction(ctx, t + 1.6 * ctx.k, 0.15);
   return t + 3 * ctx.k;
 }
@@ -325,7 +353,7 @@ export function minorSingle(ctx: Ctx): number {
   }
   pos.push({ t: t + 0.6 * ctx.k, v: start, ease: "inOut" });
   if (ctx.o.tool !== "none")
-    ctx.items.push({ id: "cursor", type: "tool", layer: "tool", kind: "cursor", pos, press, color: ctx.pal.outline, accent: ctx.pal.accent, opacity: fade(0.4, 0.3, 1, { at: t + 0.5 * ctx.k }) });
+    ctx.items.push({ id: "cursor", type: "tool", layer: "tool", kind: toolKind(ctx), pos, press, color: ctx.pal.outline, accent: ctx.pal.accent, opacity: fade(0.4, 0.3, 1, { at: t + 0.5 * ctx.k }) });
   cameraTo(ctx, t, null, 0.9 * ctx.k);
   mark(ctx, t, "Result");
   settleConstruction(ctx, t, 0.1);

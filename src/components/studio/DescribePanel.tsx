@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Check, KeyRound, LogOut, Sparkles, Wand2 } from "lucide-react";
 import type { Fit, Project } from "@/lib/engine";
 import { autoFit, planWithAi } from "@/lib/engine";
-import { PROVIDERS, ask, connectGemini, connectOpenRouter, connectPuter, currentProvider, disconnect, type ProviderId } from "@/lib/ai";
+import { PROVIDERS, aiMessage, ask, connectGemini, connectOpenRouter, connectPuter, currentProvider, disconnect, subscribeProvider, type ProviderId } from "@/lib/ai";
 import { Button, Section, Spinner, cx } from "@/components/ui";
 
 const EXAMPLES = [
@@ -13,12 +13,20 @@ const EXAMPLES = [
   "Each letter starts as a square; cut and round it into shape.",
 ];
 
+/** What leaves the browser when a plan is requested (see describeLogo and buildPrompt in the engine). */
+const SENT_NOTE = "Planning with AI sends your words and a text description of the logo's shapes (their positions and sizes, not the file) to the provider you connect.";
+
 export function DescribePanel({ project, fit, onFit }: { project: Project; fit: (Fit & { model?: string }) | null; onFit: (f: (Fit & { model?: string }) | null) => void }) {
-  // This panel only renders on the client (after a logo is loaded), so reading storage here is safe.
-  const [provider, setProvider] = useState<ProviderId | null>(() => (typeof window === "undefined" ? null : currentProvider()));
+  // The connection lives in storage, so the panel follows it: a sign-in finished by the popup, a key
+  // the provider rejected, or a disconnect in another tab all show up here straight away.
+  const provider = useSyncExternalStore(subscribeProvider, currentProvider, () => null);
   const [idea, setIdea] = useState("");
   const [status, setStatus] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // An error belongs to the connection state it happened in, so it goes away once that changes
+  // (for example when a sign-in that looked abandoned completes after all).
+  const [failure, setFailure] = useState<{ message: string; during: ProviderId | null } | null>(null);
+  const error = failure && failure.during === provider ? failure.message : null;
+  const setError = (message: string | null) => setFailure(message ? { message, during: currentProvider() } : null);
   const [connecting, setConnecting] = useState<ProviderId | null>(null);
   const [geminiKey, setGeminiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
@@ -31,13 +39,14 @@ export function DescribePanel({ project, fit, onFit }: { project: Project; fit: 
     }
     setConnecting(id);
     try {
+      // Nothing may be awaited before this call: OpenRouter's sign-in window has to open inside the click.
       if (id === "openrouter") await connectOpenRouter();
       else if (id === "gemini") await connectGemini(geminiKey);
       else await connectPuter();
-      setProvider(id);
       setShowKey(false);
+      setGeminiKey("");
     } catch (e) {
-      setError((e as Error).message);
+      setError(aiMessage(e));
     } finally {
       setConnecting(null);
     }
@@ -49,7 +58,8 @@ export function DescribePanel({ project, fit, onFit }: { project: Project; fit: 
       const f = await planWithAi(project, idea, ask, setStatus);
       onFit(f);
     } catch (e) {
-      setError((e as Error).message);
+      // If the provider rejected the key, the key is already gone and the connect card is back.
+      setError(aiMessage(e));
     } finally {
       setStatus(null);
     }
@@ -93,18 +103,20 @@ export function DescribePanel({ project, fit, onFit }: { project: Project; fit: 
             <button
               type="button"
               onClick={() => {
+                setFailure(null);
                 disconnect();
-                setProvider(null);
               }}
               className="inline-flex items-center gap-1 hover:text-ink"
             >
               <LogOut className="size-3" /> Disconnect
             </button>
           </div>
+          <p className="text-xs leading-snug text-muted">{SENT_NOTE}</p>
         </>
       ) : (
         <div className="rounded-xl border border-line bg-sunken p-3">
           <p className="mb-2 text-xs leading-snug text-ink-2">Connect your own AI to plan from your words. It&apos;s free, and your key stays in this browser.</p>
+          <p className="mb-2 text-xs leading-snug text-muted">{SENT_NOTE}</p>
           <div className="space-y-1.5">
             {(Object.keys(PROVIDERS) as ProviderId[]).map((id) => (
               <button
@@ -187,7 +199,7 @@ export function DescribePanel({ project, fit, onFit }: { project: Project; fit: 
               </li>
             ))}
           </ul>
-          {fit.score < 0.8 && <p className="mt-2 text-xs text-muted">Try another wording — mention cuts for straight slices and holes for counters.</p>}
+          {fit.score < 0.8 && <p className="mt-2 text-xs text-muted">Try another wording. Mention cuts for straight slices and holes for counters.</p>}
         </div>
       )}
     </Section>

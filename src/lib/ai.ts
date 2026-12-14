@@ -6,12 +6,13 @@
 export type ProviderId = "openrouter" | "gemini" | "puter";
 
 export const PROVIDERS: Record<ProviderId, { name: string; how: string }> = {
-  openrouter: { name: "OpenRouter", how: "Sign in — uses free models" },
+  openrouter: { name: "OpenRouter", how: "Sign in. Uses free models" },
   gemini: { name: "Google Gemini", how: "Paste a free key from AI Studio" },
   puter: { name: "Puter", how: "Sign in to a free Puter account" },
 };
 
 const NS = "lom:ai:";
+const listeners = new Set<() => void>();
 const store = {
   get: (k: string) => {
     try {
@@ -27,6 +28,7 @@ const store = {
     } catch {
       /* storage unavailable */
     }
+    for (const f of listeners) f();
   },
 };
 
@@ -38,74 +40,148 @@ export function currentProvider(): ProviderId | null {
   return null;
 }
 
+/**
+ * Calls `fn` whenever the connection may have changed: here, or in another window of this site
+ * (the sign-in popup stores the key itself, and this window hears about it as a storage event).
+ */
+export function subscribeProvider(fn: () => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key.startsWith(NS)) fn();
+  };
+  listeners.add(fn);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(fn);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 export function disconnect() {
   for (const k of ["provider", "openrouter", "gemini"]) store.set(k, null);
 }
 
 export class AiError extends Error {}
 
+/** A readable message for anything a provider or the browser throws. */
+export function aiMessage(e: unknown, fallback = "Something went wrong. Try again."): string {
+  if (e instanceof AiError) return e.message;
+  if (e instanceof TypeError) return "Couldn't reach the AI service. Check your connection and try again.";
+  if (e instanceof Error && e.message) return e.message;
+  return fallback;
+}
+
 // ---------- OpenRouter (OAuth PKCE, in a popup) ----------
 
 const b64url = (buf: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-/** Opens OpenRouter's sign-in in a popup; resolves once the key is stored. */
-export async function connectOpenRouter(): Promise<void> {
-  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
-  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const callback = `${location.origin}${location.pathname}?or_callback=1`;
-  const url = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(callback)}&code_challenge=${challenge}&code_challenge_method=S256`;
-  const popup = window.open(url, "openrouter-auth", "width=520,height=720");
-  if (!popup) throw new AiError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
+/** The sign-in secret waits here until the callback window picks it up. It is single-use and short-lived. */
+const PKCE = "openrouter:pkce";
+const PKCE_MAX_AGE = 15 * 60 * 1000;
 
-  const code = await new Promise<string>((resolve, reject) => {
-    const onMsg = (e: MessageEvent) => {
-      if (e.origin !== location.origin || e.data?.type !== "openrouter-code") return;
-      cleanup();
-      resolve(String(e.data.code));
-    };
-    const timer = window.setInterval(() => {
-      if (popup.closed) {
+/**
+ * Opens OpenRouter's sign-in in a popup; resolves once the key is stored.
+ *
+ * Call it directly from a click handler: the popup opens before anything is awaited, because
+ * Safari blocks windows opened after an `await`. The popup finishes the key exchange itself
+ * (see handleOpenRouterCallback), so this works even when the browser cuts the link between
+ * the two windows. This window only waits for the key to show up in storage.
+ */
+export async function connectOpenRouter(): Promise<void> {
+  const popup = window.open("", "openrouter-auth", "width=520,height=720");
+  if (!popup) throw new AiError("Your browser blocked the sign-in window. Allow pop-ups for this site and try again.");
+  try {
+    popup.document.title = "Opening OpenRouter…";
+  } catch {
+    /* a reused window may already be on another site */
+  }
+
+  try {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    store.set("openrouter", null);
+    store.set(PKCE, JSON.stringify({ verifier, at: Date.now() }));
+    if (!store.get(PKCE)) throw new AiError("This browser is blocking site storage, so the sign-in can't finish. Allow storage for this site and try again.");
+    const callback = `${location.origin}${location.pathname}?or_callback=1`;
+    popup.location.replace(`https://openrouter.ai/auth?callback_url=${encodeURIComponent(callback)}&code_challenge=${challenge}&code_challenge_method=S256`);
+  } catch (e) {
+    popup.close();
+    store.set(PKCE, null);
+    throw e instanceof AiError ? e : new AiError("Couldn't start the OpenRouter sign-in in this browser.");
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    // `popup.closed` also reads true when the browser has cut the link to a window that is still
+    // open. So "closed" only counts once the user is back in this window and no key has arrived.
+    let backSince = 0;
+    const check = () => {
+      if (store.get("openrouter")) {
         cleanup();
-        reject(new AiError("Sign-in was closed before it finished."));
-      }
-    }, 500);
+        resolve();
+      } else if (popup.closed && document.hasFocus()) {
+        backSince ||= Date.now();
+        if (Date.now() - backSince > 2500) {
+          cleanup();
+          reject(new AiError("Sign-in was closed before it finished."));
+        }
+      } else backSince = 0;
+    };
+    const timer = window.setInterval(check, 400);
     const cleanup = () => {
-      window.removeEventListener("message", onMsg);
+      window.removeEventListener("storage", check);
       window.clearInterval(timer);
     };
-    window.addEventListener("message", onMsg);
+    window.addEventListener("storage", check);
   });
+}
+
+export type CallbackResult = { ok: true } | { ok: false; message: string };
+
+/** True when this window is the page OpenRouter sends the user back to after signing in. */
+export function isOpenRouterCallback(): boolean {
+  return typeof location !== "undefined" && new URLSearchParams(location.search).has("or_callback");
+}
+
+let callbackRun: Promise<CallbackResult> | null = null;
+
+/**
+ * Call this on page load. In the sign-in window it swaps the code for a key, stores it (the main
+ * window notices through storage) and tries to close the window. It never needs `window.opener`.
+ * Returns null in any other window.
+ */
+export function handleOpenRouterCallback(): Promise<CallbackResult> | null {
+  if (!isOpenRouterCallback()) return null;
+  callbackRun ??= finishOpenRouterSignIn().catch((e) => ({ ok: false as const, message: aiMessage(e, "The sign-in didn't finish. Close this window and try again.") }));
+  return callbackRun;
+}
+
+async function finishOpenRouterSignIn(): Promise<CallbackResult> {
+  const code = new URLSearchParams(location.search).get("code");
+  let verifier: string | null = null;
+  try {
+    const saved = JSON.parse(store.get(PKCE) ?? "null") as { verifier?: unknown; at?: unknown } | null;
+    if (saved && typeof saved.verifier === "string" && typeof saved.at === "number" && Date.now() - saved.at < PKCE_MAX_AGE) verifier = saved.verifier;
+  } catch {
+    /* unreadable: treated as missing */
+  }
+  store.set(PKCE, null);
+  if (!code) return { ok: false, message: "OpenRouter didn't send a sign-in code. Close this window and connect again." };
+  if (!verifier) return { ok: false, message: "This sign-in has expired. Close this window and connect again." };
 
   const res = await fetch("https://openrouter.ai/api/v1/auth/keys", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }),
   });
-  if (!res.ok) throw new AiError(`OpenRouter didn't finish the sign-in (${res.status}).`);
+  if (!res.ok) return { ok: false, message: `OpenRouter didn't finish the sign-in (${res.status}). Close this window and connect again.` };
   const { key } = (await res.json()) as { key?: string };
-  if (!key) throw new AiError("OpenRouter didn't return a key.");
-  store.set("openrouter", key);
+  if (!key) return { ok: false, message: "OpenRouter didn't return a key. Close this window and connect again." };
+  // Provider first, so the connection is complete the moment the key appears.
   store.set("provider", "openrouter");
-}
-
-/**
- * Call this on page load. When this window is the OpenRouter callback popup, it hands the code
- * to the opener and closes. Returns true if it handled a callback.
- */
-export function handleOpenRouterCallback(): boolean {
-  const u = new URL(location.href);
-  if (!u.searchParams.has("or_callback")) return false;
-  const code = u.searchParams.get("code");
-  if (window.opener && code) {
-    window.opener.postMessage({ type: "openrouter-code", code }, location.origin);
-    window.close();
-    return true;
-  }
-  u.searchParams.delete("or_callback");
-  u.searchParams.delete("code");
-  history.replaceState(null, "", u.pathname + u.search + u.hash);
-  return false;
+  store.set("openrouter", key);
+  if (!store.get("openrouter")) return { ok: false, message: "This browser is blocking site storage, so the key couldn't be saved." };
+  window.close();
+  return { ok: true };
 }
 
 const PREFERRED = [/gemini.*flash/i, /deepseek.*(chat|v3|r1)/i, /qwen.*(235b|max|72b|coder)/i, /gpt-oss/i, /llama.*(3\.3|4)/i, /mistral/i, /./];
@@ -161,7 +237,7 @@ export async function connectGemini(key: string): Promise<void> {
 }
 
 async function geminiModels(key: string): Promise<string[]> {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}`);
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
   if (res.status === 400 || res.status === 403) throw new AiError("Google didn't accept that key. Check it in AI Studio.");
   if (!res.ok) throw new AiError(`Couldn't reach Gemini (${res.status}).`);
   const { models = [] } = (await res.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
@@ -180,9 +256,9 @@ async function askGemini(prompt: string): Promise<Reply> {
   if (!models.length) throw new AiError("No Gemini model is available for that key.");
   let last = "";
   for (const model of models.slice(0, 2)) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.4, responseMimeType: "application/json" } }),
     });
     if (!res.ok) {
@@ -223,14 +299,27 @@ function loadPuter(): Promise<PuterApi> {
 
 export async function connectPuter(): Promise<void> {
   const p = await loadPuter();
-  if (p.auth?.isSignedIn && !p.auth.isSignedIn()) await p.auth.signIn?.();
+  try {
+    if (p.auth?.isSignedIn && !p.auth.isSignedIn()) await p.auth.signIn?.();
+  } catch {
+    throw new AiError("Puter sign-in didn't finish. Try again.");
+  }
   store.set("provider", "puter");
 }
 
 async function askPuter(prompt: string): Promise<Reply> {
-  const r = (await (await loadPuter()).ai.chat(prompt)) as { message?: { content?: unknown } } | string;
+  const puter = await loadPuter();
+  let r: { message?: { content?: unknown } } | string;
+  try {
+    r = (await puter.ai.chat(prompt)) as typeof r;
+  } catch (e) {
+    // Puter rejects with plain objects, not Errors.
+    const detail = (e as { error?: { message?: unknown }; message?: unknown } | null)?.error?.message ?? (e as { message?: unknown } | null)?.message;
+    throw new AiError(`Puter couldn't answer${typeof detail === "string" && detail ? ` (${detail.slice(0, 120)})` : ""}. Check that you're signed in to Puter and try again.`);
+  }
   const c = typeof r === "object" && r?.message ? r.message.content : r;
-  const text = typeof c === "string" ? c : Array.isArray(c) ? c.map((x: { text?: string }) => x.text ?? "").join("") : String(c ?? "");
+  const text = typeof c === "string" ? c : Array.isArray(c) ? c.map((x: { text?: string }) => x.text ?? "").join("") : "";
+  if (!text.trim()) throw new AiError("Puter sent back an empty reply. Try again.");
   return { text, model: "Puter" };
 }
 
