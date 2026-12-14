@@ -1,35 +1,40 @@
-import { BRAND } from "@/lib/site";
-
 /**
- * Brand artwork for generated images (apple-icon, opengraph-image).
+ * Brand artwork for generated images (apple-icon, opengraph-image) and the static icons.
+ * The mark is a head (circle) over a curved M, traced on a 400 unit grid.
  * Plain inline SVG with literal colours, because ImageResponse cannot read CSS variables.
- * Keep the geometry in step with src/components/Logo.tsx and src/app/icon.svg.
+ * Keep src/app/icon.svg in step with MARK_PATH and MARK_HEAD.
  */
 
-/** The mark for light backgrounds, on the same 24 unit grid as LogoMark. */
-export function MarkArt({ size }: { size: number }) {
+export const MARK_BG = "#0a0106";
+export const MARK_FG = "#ffffff";
+export const MARK_PATH =
+  "M105 174H125C150 196 170 246 200 246C230 246 250 196 275 174H297V281H271V236C250 262 225 282 200 282C175 282 150 262 131 236V281H105Z";
+export const MARK_HEAD = { cx: 201, cy: 131, r: 39 };
+/** Square box around the mark with some breathing room, centred on it. */
+const BOX = { x: 57, y: 43, s: 288 };
+
+/** The mark alone, in `color`, on a transparent background. */
+export function MarkArt({ size, color = MARK_FG }: { size: number; color?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <circle cx="12.5" cy="11" r="7.5" stroke={BRAND.ink} strokeWidth="2" />
-      <path d="M2 17H22M8 2V22" stroke={BRAND.accent} strokeWidth="2" strokeLinecap="round" />
-      <rect x="6" y="15" width="4" height="4" fill={BRAND.panel} stroke={BRAND.ink} strokeWidth="1.5" />
+    <svg width={size} height={size} viewBox={`${BOX.x} ${BOX.y} ${BOX.s} ${BOX.s}`}>
+      <circle cx={MARK_HEAD.cx} cy={MARK_HEAD.cy} r={MARK_HEAD.r} fill={color} />
+      <path d={MARK_PATH} fill={color} />
     </svg>
   );
 }
 
 /**
- * The app icon: the mark in light strokes on an ink tile, on a 32 unit grid.
- * `inset` adds empty space around the artwork (in grid units) and `radius` rounds the tile.
- * Use radius 0 for icons the platform masks itself (Apple touch icon, maskable icons).
+ * The app icon: the white mark on the dark tile.
+ * `inset` adds empty space around the mark (in 400-grid units); `radius` rounds the tile (0 for platform-masked icons).
  */
-export function TileArt({ size, inset = 0, radius = 7 }: { size: number; inset?: number; radius?: number }) {
-  const box = 32 + inset * 2;
+export function TileArt({ size, inset = 0, radius = 64 }: { size: number; inset?: number; radius?: number }) {
+  const s = BOX.s + inset * 2;
+  const x = BOX.x - inset, y = BOX.y - inset;
   return (
-    <svg width={size} height={size} viewBox={`${-inset} ${-inset} ${box} ${box}`} fill="none">
-      <rect x={-inset} y={-inset} width={box} height={box} rx={radius} fill={BRAND.ink} />
-      <circle cx="17" cy="15" r="10" stroke={BRAND.canvas} strokeWidth="2.5" />
-      <path d="M4 23H28M11 4V28" stroke={BRAND.accent} strokeWidth="2.5" strokeLinecap="round" />
-      <rect x="8" y="20" width="6" height="6" fill={BRAND.canvas} stroke={BRAND.ink} strokeWidth="1" />
+    <svg width={size} height={size} viewBox={`${x} ${y} ${s} ${s}`}>
+      <rect x={x} y={y} width={s} height={s} rx={radius} fill={MARK_BG} />
+      <circle cx={MARK_HEAD.cx} cy={MARK_HEAD.cy} r={MARK_HEAD.r} fill={MARK_FG} />
+      <path d={MARK_PATH} fill={MARK_FG} />
     </svg>
   );
 }

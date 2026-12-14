@@ -1,13 +1,10 @@
 /**
- * The Construct mark: a circle, two guides and the anchor point where the guides meet on the circle.
- *
- * Drawn on a 24 unit grid. The circle has its centre at (12.5, 11) and a radius of 7.5, so the point
- * (8, 17) sits exactly on it (a 4.5 / 6 / 7.5 triangle). Both guides run through that point on whole
- * pixels, which keeps them sharp at 24px and readable at 16px.
- * The app icons in src/app use the same geometry on a 32 unit grid (see src/app/_brand/art.tsx).
+ * The Construct mark: a head (circle) over a curved M, white on a dark rounded tile.
+ * Same geometry as the app icons; see src/app/_brand/art.tsx and src/app/icon.svg.
  */
 
-const ACCENT = "var(--color-accent, #e2552c)";
+const PATH =
+  "M105 174H125C150 196 170 246 200 246C230 246 250 196 275 174H297V281H271V236C250 262 225 282 200 282C175 282 150 262 131 236V281H105Z";
 
 function join(...parts: (string | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -15,10 +12,10 @@ function join(...parts: (string | undefined)[]) {
 
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" className={className} aria-hidden="true" focusable="false">
-      <circle cx="12.5" cy="11" r="7.5" stroke="currentColor" strokeWidth="2" />
-      <path d="M2 17H22M8 2V22" stroke={ACCENT} strokeWidth="2" strokeLinecap="round" />
-      <rect x="6" y="15" width="4" height="4" fill="var(--color-panel, #fff)" stroke="currentColor" strokeWidth="1.5" />
+    <svg viewBox="57 43 288 288" width="24" height="24" className={className} aria-hidden="true" focusable="false">
+      <rect x="57" y="43" width="288" height="288" rx="64" fill="#0a0106" />
+      <circle cx="201" cy="131" r="39" fill="#fff" />
+      <path d={PATH} fill="#fff" />
     </svg>
   );
 }

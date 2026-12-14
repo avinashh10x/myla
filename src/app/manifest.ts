@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: BRAND.canvas,
+    background_color: "#0a0106",
     theme_color: BRAND.canvas,
     lang: "en",
     categories: ["design", "graphics", "productivity"],
