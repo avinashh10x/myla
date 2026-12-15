@@ -112,3 +112,19 @@ button,
 .viz .v-spin,
 .viz .v-tap { transform-box: fill-box; transform-origin: center; }
 .viz .v-bar { transform-box: fill-box; transform-origin: left center; }
+
+/* Coffee button: the cup tips and steam rises on hover. */
+.coffee-cup { transform-origin: 50% 85%; transition: transform 200ms var(--ease-out); }
+.coffee-steam { opacity: 0; }
+.coffee:hover .coffee-steam, .coffee:focus-visible .coffee-steam { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .coffee:hover .coffee-cup { transform: rotate(-8deg); }
+  .coffee:hover .coffee-steam, .coffee:focus-visible .coffee-steam { animation: coffee-steam 1.6s var(--ease-out) infinite; }
+  .coffee-steam:nth-child(2) { animation-delay: 0.25s !important; }
+  .coffee-steam:nth-child(3) { animation-delay: 0.5s !important; }
+}
+@keyframes coffee-steam {
+  0% { opacity: 0; transform: translateY(2px); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-3px); }
+}

@@ -15,6 +15,7 @@ import { animate, stagger, svg } from "animejs";
 import { EASE_OUT, prefersReducedMotion } from "@/lib/anim";
 import { Logo } from "@/components/Logo";
 import { Tagline } from "@/components/Tagline";
+import { CoffeeButton, MadeBy } from "@/components/Support";
 import { BRAND } from "@/lib/brand";
 import type { StyleId } from "@/lib/engine";
 import type { Fonts } from "./Stage";
@@ -360,7 +361,10 @@ export function DropZone({
           <Logo className="size-4 text-ink" />
           {BRAND} · <Tagline className="text-muted [&_.text-ink]:text-ink-2" />
         </span>
-        <span>Your files stay on your computer.</span>
+        <span className="flex items-center gap-4">
+          <MadeBy />
+          <CoffeeButton />
+        </span>
       </footer>
     </div>
   );

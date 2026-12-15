@@ -40,6 +40,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
+    creator: "@avinash10x",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },

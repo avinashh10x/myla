@@ -116,3 +116,21 @@ Import, analysis, animation and export all happen on the user's device. The app 
 - GIF, animated SVG and PNG export need only a 2D canvas, so they work where video does not.
 - The exported animated SVG uses CSS animations, plus SMIL for shape morphs. Browsers play it. Design tools and some image viewers show only a still frame.
 - Pasting SVG code uses the standard paste event and needs no clipboard permission. The "Copy code" button in the export dialog does need clipboard access.
+
+## Contributing
+
+Issues and pull requests are welcome. Before you open a pull request, run `npm test`, `npm run typecheck` and `npm run lint`.
+
+## License
+
+The code is released under the [MIT License](LICENSE). You can use, change and host it, including commercially.
+
+The Geist font files in `assets/` are © Vercel and licensed under the [SIL Open Font License 1.1](assets/OFL.txt).
+
+The MIT License covers the code only. The **Myla name and logo** are not included. If you host your own copy, please give it a different name and logo so people don't confuse it with the original.
+
+The sample logos come from [Simple Icons](https://simpleicons.org). Those brands are trademarks of their owners, and Myla is not affiliated with any of them.
+
+## Support
+
+Myla is free and stays free. If it saved you some time, you can [buy me a coffee](https://buymeacoffee.com/avinash10x) or say hi on X at [@avinash10x](https://x.com/avinash10x).

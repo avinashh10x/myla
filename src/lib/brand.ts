@@ -6,6 +6,12 @@
 export const BRAND = "Myla";
 /** What the name stands for. */
 export const TAGLINE = "Make Your Logo Animate";
+/** Who makes Myla, for the footer and share cards. */
+export const AUTHOR = {
+  handle: "avinash10x",
+  x: "https://x.com/avinash10x",
+  coffee: "https://buymeacoffee.com/avinash10x",
+} as const;
 
 export const MARK = {
   size: 120,
