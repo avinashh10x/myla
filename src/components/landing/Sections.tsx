@@ -10,20 +10,20 @@ import { cx } from "@/components/ui";
 
 export function SectionHead({ id, eyebrow, title, sub }: { id: string; eyebrow: string; title: string; sub?: string }) {
   return (
-    <div data-reveal className="mb-10 max-w-xl">
-      <p className="mb-2 text-xs font-medium text-accent-ink">{eyebrow}</p>
-      <h2 id={id} className="text-[clamp(24px,3.2vw,32px)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance text-ink">
+    <div data-reveal className="mb-12 max-w-2xl">
+      <p className="mb-3 text-[13px] font-medium text-accent-ink">{eyebrow}</p>
+      <h2 id={id} className="text-[clamp(28px,4vw,44px)] leading-[1.02] font-semibold tracking-[-0.04em] text-balance text-ink">
         {title}
       </h2>
-      {sub && <p className="mt-3 text-[15px] leading-relaxed text-pretty text-muted">{sub}</p>}
+      {sub && <p className="mt-4 text-[16px] leading-relaxed text-pretty text-ink-2">{sub}</p>}
     </div>
   );
 }
 
 function Tile({ title, body, children, className }: { title: string; body: string; children: ReactNode; className?: string }) {
   return (
-    <li data-reveal className={cx("flex flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-card", className)}>
-      <div className="relative flex min-h-[180px] flex-1 items-center justify-center border-b border-line bg-sunken/60 p-6">{children}</div>
+    <li data-reveal className={cx("spotlight flex flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-card", className)}>
+      <div className="paper relative flex min-h-[180px] flex-1 items-center justify-center bg-sunken p-6">{children}</div>
       <div className="p-5">
         <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
         <p className="mt-1 text-sm leading-relaxed text-pretty text-muted">{body}</p>
@@ -48,7 +48,7 @@ export function Features() {
                 <I className="size-3.5" />
               </span>
             ))}
-            <span className="ml-1 rounded-md bg-ink px-2 py-1 text-[11px] font-medium text-white">Done</span>
+            <span className="ml-1 rounded-md bg-ink px-2 py-1 text-[11px] font-medium text-canvas">Done</span>
           </div>
         </div>
       </Tile>

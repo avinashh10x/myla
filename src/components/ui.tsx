@@ -18,7 +18,7 @@ export function Button({ variant = "secondary", size = "md", className, ...p }: 
       className={cx(
         "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-[background-color,box-shadow,transform,color] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45",
         size === "sm" ? "h-8 px-2.5 text-[13px]" : "h-9 px-3.5 text-sm",
-        variant === "primary" && "bg-ink text-white shadow-card hover:bg-black",
+        variant === "primary" && "bg-ink text-canvas shadow-card hover:bg-ink/85",
         variant === "secondary" && "border border-line bg-panel text-ink shadow-card hover:border-line-strong hover:bg-sunken",
         variant === "ghost" && "text-ink-2 hover:bg-black/[0.05] hover:text-ink",
         variant === "danger" && "text-accent-ink hover:bg-accent-soft",

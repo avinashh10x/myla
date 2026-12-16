@@ -11,6 +11,7 @@ export const AUTHOR = {
   handle: "avinash10x",
   x: "https://x.com/avinash10x",
   coffee: "https://buymeacoffee.com/avinash10x",
+  repo: "https://github.com/avinashh10x/myla",
 } as const;
 
 export const MARK = {

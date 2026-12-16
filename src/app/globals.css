@@ -128,3 +128,75 @@ button,
   35% { opacity: 1; }
   100% { opacity: 0; transform: translateY(-3px); }
 }
+
+/* ---------- Landing: dark theme ----------
+   The home page runs dark; the studio stays light. Tailwind colour utilities read these variables,
+   so overriding them on the wrapper re-themes everything inside it. `.paper` puts the light values
+   back for the artboards (demo, style cards, step pictures), which are drawn on paper. */
+.landing-dark {
+  --color-canvas: #0a0a09;
+  --color-panel: #141412;
+  --color-sunken: #10100e;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-ink: #f5f3ee;
+  --color-ink-2: #c4bfb5;
+  --color-muted: #938d82;
+  --color-accent: #ff6a3d;
+  --color-accent-ink: #ff9673;
+  --color-accent-soft: rgb(255 106 61 / 0.14);
+  --color-ok: #5fd08e;
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-pop: 0 16px 48px -16px rgb(0 0 0 / 0.8);
+  color-scheme: dark;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+.landing-dark .paper {
+  --color-canvas: #f3f1ec;
+  --color-panel: #ffffff;
+  --color-sunken: #f7f6f2;
+  --color-line: #e5e1d8;
+  --color-line-strong: #d3cec2;
+  --color-ink: #1c1b18;
+  --color-ink-2: #4a463f;
+  --color-muted: #7a746a;
+  --color-accent: #e2552c;
+  --color-accent-ink: #b73d18;
+  --color-accent-soft: #fbe7df;
+  --color-ok: #2f7d4f;
+  --shadow-card: 0 1px 2px rgb(28 27 24 / 0.05);
+  --shadow-pop: 0 1px 2px rgb(28 27 24 / 0.06), 0 8px 28px -6px rgb(28 27 24 / 0.18);
+  color-scheme: light;
+  color: var(--color-ink);
+}
+html:has(.landing-dark),
+html:has(.landing-dark) body {
+  background: #0a0a09;
+}
+
+.rotword { animation: rotword-in 520ms var(--ease-out) both; }
+@keyframes rotword-in {
+  from { opacity: 0; filter: blur(8px); transform: translateY(0.35em) scale(0.96); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .rotword { animation: none; } }
+
+/* Dark sample marks (X, Apple, Notion) flip to light on the dark landing. */
+.landing-dark .brand-icon path[fill="#1c1b18"] { fill: var(--color-ink); }
+
+/* Spotlight cards: a soft accent glow follows the pointer (position set by useSpotlight). */
+.landing-dark .spotlight { position: relative; isolation: isolate; transition: border-color 200ms var(--ease-out); }
+.landing-dark .spotlight::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(360px circle at var(--sx, 50%) var(--sy, 50%), rgb(255 106 61 / 0.13), transparent 60%);
+  opacity: 0; transition: opacity 250ms var(--ease-out);
+}
+.landing-dark .spotlight:hover { border-color: rgb(255 106 61 / 0.28); }
+.landing-dark .spotlight:hover::after { opacity: 1; }
+
+/* The footer wordmark: the name, at full width, fading into the ground. */
+.footer-word {
+  background: linear-gradient(to bottom, var(--color-ink) 10%, transparent 95%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; opacity: 0.14;
+}

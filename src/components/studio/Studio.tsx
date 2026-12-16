@@ -730,7 +730,7 @@ function StudioInner() {
     const stuck = before ? (project ? (built?.problem ?? null) : `We couldn't work out the shapes in “${before.name}”. Try another logo.`) : null;
     const shown = importError ?? stuck;
     return (
-      <div className="min-h-dvh">
+      <div className="landing-dark min-h-dvh">
         <Header contained>
           <LandingNav onTry={() => openSample(SAMPLES[0])} />
         </Header>
@@ -1021,7 +1021,7 @@ function Header({
 }) {
   return (
     // Above the stage, so the menu that opens from it is not covered.
-    <header inert={inert} className={cx("z-30 shrink-0 border-b border-line bg-canvas/90 backdrop-blur", contained ? "sticky top-0" : "relative")}>
+    <header inert={inert} className={cx("z-30 shrink-0 border-b border-line bg-canvas/80 backdrop-blur-md", contained ? "sticky top-0" : "relative")}>
       <div className={cx("flex h-14 items-center gap-3", contained ? "mx-auto max-w-[1080px] px-5 sm:px-8" : "px-3 sm:px-4")}>
         <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-[-0.01em] text-ink" aria-label={`${BRAND} home`}>
           <BrandMark className="size-6" morph={contained} delay={250} />
@@ -1045,7 +1045,7 @@ function LandingNav({ onTry }: { onTry: () => void }) {
   return (
     <nav aria-label="Page" className="ml-auto flex items-center gap-1">
       {links.map((l) => (
-        <a key={l.href} href={l.href} className="hidden h-8 items-center rounded-lg px-2.5 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-black/[0.04] hover:text-ink sm:flex">
+        <a key={l.href} href={l.href} className="hidden h-8 items-center rounded-lg px-2.5 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-ink/[0.06] hover:text-ink sm:flex">
           {l.label}
         </a>
       ))}

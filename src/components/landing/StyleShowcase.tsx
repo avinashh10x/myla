@@ -89,7 +89,7 @@ export function StyleShowcase({ fonts, onOpen }: { fonts: Fonts; onOpen: (s: Sam
             data-reveal
             className="group text-left"
           >
-            <span className="relative block aspect-video overflow-hidden rounded-xl bg-[#f6f4ef] ring-1 ring-black/[0.07] transition-[box-shadow,transform] duration-200 ease-out group-hover:shadow-pop group-active:scale-[0.985]">
+            <span className="paper relative block aspect-video overflow-hidden rounded-xl bg-[#f6f4ef] ring-1 ring-black/[0.07] transition-[box-shadow,transform] duration-200 ease-out group-hover:shadow-pop group-active:scale-[0.985]">
               {scene ? (
                 <Preview scene={scene} style={s.id} playing={active === s.id} fonts={fonts} />
               ) : (
@@ -101,7 +101,7 @@ export function StyleShowcase({ fonts, onOpen }: { fonts: Fonts; onOpen: (s: Sam
             </span>
             <span className="mt-3 flex items-center gap-2 text-sm font-medium text-ink">
               {s.name}
-              {s.inputs === "pair" && <span className="rounded-full bg-black/[0.05] px-1.5 py-px text-[11px] font-normal text-muted">2 files</span>}
+              {s.inputs === "pair" && <span className="rounded-full bg-ink/[0.08] px-1.5 py-px text-[11px] font-normal text-muted">2 files</span>}
             </span>
             <span className="mt-0.5 block text-sm leading-snug text-pretty text-muted">{s.blurb}</span>
           </button>

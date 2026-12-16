@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Check, ClipboardPaste, Upload, X } from "lucide-react";
+import { ArrowRight, Check, ClipboardPaste, Upload, X } from "lucide-react";
 import { NO_RECENT, clearRecent, recentSnapshot, removeRecent, subscribeRecent, timeAgo, type RecentProject } from "@/lib/project-store";
 import { BRAND_SAMPLES, SAMPLES, type Sample } from "@/lib/samples";
 import { cx, IconButton, Kbd } from "@/components/ui";
@@ -11,12 +11,16 @@ import { StyleShowcase } from "@/components/landing/StyleShowcase";
 import { Features, Formats, Faq, SectionHead, Trust } from "@/components/landing/Sections";
 import { DetectViz, BuildViz, ExportViz } from "@/components/landing/Viz";
 import { useIntro, useReveal } from "@/components/landing/useReveal";
+import { useSpotlight } from "@/components/landing/useSpotlight";
 import { animate, stagger, svg } from "animejs";
 import { EASE_OUT, prefersReducedMotion } from "@/lib/anim";
 import { Logo } from "@/components/Logo";
 import { Tagline } from "@/components/Tagline";
 import { CoffeeButton, MadeBy } from "@/components/Support";
-import { BRAND } from "@/lib/brand";
+import { AUTHOR, BRAND } from "@/lib/brand";
+import Threads from "@/components/reactbits/Threads";
+import ShinyText from "@/components/reactbits/ShinyText";
+import { RotatingWord } from "@/components/landing/RotatingWord";
 import type { StyleId } from "@/lib/engine";
 import type { Fonts } from "./Stage";
 
@@ -70,6 +74,7 @@ export function DropZone({
   const hero = useRef<HTMLElement>(null);
   useReveal(page);
   useIntro(hero);
+  useSpotlight(page);
   // Read from this browser after the page has loaded; the server's HTML never has this row.
   const recent = useSyncExternalStore(subscribeRecent, recentSnapshot, noRecent);
   const thumbs = useMemo(() => new Map(recent.items.map((r) => [r.id, thumbUrl(r.before.svg)])), [recent]);
@@ -124,37 +129,75 @@ export function DropZone({
   }, []);
 
   return (
-    <div ref={page} className="mx-auto w-full max-w-[1080px] px-5 sm:px-8">
-      {/* ---------- hero: the tool itself, centred, above the fold ---------- */}
-      <section ref={hero} className="mx-auto flex max-w-3xl flex-col items-center pt-14 pb-16 text-center sm:pt-20 sm:pb-20">
+    <div ref={page}>
+      {/* ---------- hero: flowing threads behind a big headline, then the drop zone ---------- */}
+      <section ref={hero} className="relative isolate overflow-hidden">
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+          <Threads
+            color="#ff6a3d"
+            amplitude={1.4}
+            distance={0.35}
+            lineCount={40}
+            thickness={0.4}
+            speed={0.25}
+            angle={-12}
+            parting={1}
+            opacity={0.32}
+            enableMouseInteraction
+            className="[mask-image:linear-gradient(to_bottom,black_0%,black_45%,transparent_92%)]"
+          />
+        </div>
         <noscript>
           <style>{"[data-intro]{opacity:1!important}"}</style>
         </noscript>
-        <h1
-          data-intro="words"
-          className="text-[clamp(32px,5.4vw,56px)] leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-ink"
-        >
-          Make a logo construction animation from your SVG
-        </h1>
-        <p data-intro="" className="mt-5 max-w-[36rem] text-[16px] leading-relaxed text-pretty text-ink-2">
-          Drop in your logo and {BRAND} works out the circles, angles and lines it was drawn with, then animates the build. Save it as a video, GIF or animated SVG. It&apos;s free and you don&apos;t need an account.
-        </p>
+        <div className="mx-auto flex max-w-[1080px] flex-col items-center px-5 pt-20 pb-20 text-center sm:px-8 sm:pt-28 sm:pb-24">
+          <a
+            data-intro=""
+            href={AUTHOR.repo}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group inline-flex h-7 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-muted transition-[border-color,color,transform] duration-150 ease-out hover:border-line-strong hover:text-ink active:scale-[0.97]"
+          >
+            <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+            Free and open source
+            <ArrowRight className="size-3.5 transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden />
+          </a>
 
-        <div data-intro="" className="mt-10 w-full">
+          <h1 className="mt-8 text-[clamp(44px,12vw,92px)] leading-[0.98] font-semibold tracking-[-0.05em] text-ink">
+            <span data-intro="words" className="block">Make your logo</span>
+            <span data-intro="" className="block">
+              <ShinyText
+                text="animate."
+                color="#ff6a3d"
+                shineColor="#ffd2c2"
+                speed={3}
+                delay={2.5}
+                className="pb-[0.08em]"
+              />
+            </span>
+          </h1>
+
+          <p data-intro="" className="mt-6 max-w-[30rem] text-[17px] leading-[1.55] text-pretty text-muted sm:text-[18px]">
+            Drop in an SVG and watch how it was built, guide by guide. Export it as{" "}
+            <RotatingWord words={["an MP4", "a GIF", "an animated SVG", "a PNG sequence"]} className="font-medium text-ink" />
+            .
+          </p>
+
+        <div data-intro="" className="mt-12 w-full max-w-2xl">
           <button
             type="button"
             onClick={() => input.current?.click()}
             aria-describedby="drop-hint"
             className={cx(
-              "group relative flex w-full flex-col items-center overflow-hidden rounded-[22px] border-[1.5px] border-dashed px-6 py-14 transition-[border-color,background-color,transform] duration-200 ease-out active:scale-[0.995] sm:py-16",
-              over ? "scale-[1.01] border-accent bg-accent-soft/50" : "border-line-strong bg-panel/60 hover:border-ink/30 hover:bg-panel",
+              "group relative flex w-full flex-col items-center overflow-hidden rounded-[20px] border border-dashed px-6 py-12 transition-[border-color,background-color,transform] duration-200 ease-out active:scale-[0.995] sm:py-16",
+              over ? "scale-[1.01] border-accent bg-accent-soft/50" : "border-line-strong bg-panel/40 hover:border-ink/25 hover:bg-panel/70",
             )}
           >
             <DropGuides over={over} />
             <span
               className={cx(
-                "relative flex size-12 items-center justify-center rounded-2xl text-white shadow-card transition-[background-color,transform] duration-200 ease-out",
-                over ? "-translate-y-1 bg-accent" : "bg-ink group-hover:-translate-y-0.5",
+                "relative flex size-12 items-center justify-center rounded-2xl text-canvas shadow-card transition-[background-color,transform] duration-200 ease-out",
+                over ? "-translate-y-1 bg-accent text-white" : "bg-ink group-hover:-translate-y-0.5",
               )}
             >
               <Upload className="size-5" strokeWidth={2} />
@@ -200,9 +243,9 @@ export function DropZone({
         </ul>
 
         {recent.items.length > 0 && (
-          <section aria-labelledby="recent-title" className="mt-12 w-full">
+          <section aria-labelledby="recent-title" className="mt-12 w-full max-w-2xl">
             <div className="relative mb-3 flex items-center justify-center">
-              <h2 id="recent-title" className="text-xs font-medium tracking-[0.06em] text-ink-2 uppercase">
+              <h2 id="recent-title" className="text-[13px] font-medium text-ink-2">
                 Pick up where you left off
               </h2>
               <button type="button" onClick={() => clearRecent()} className="absolute right-0 rounded px-1 text-xs text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
@@ -248,8 +291,8 @@ export function DropZone({
           </section>
         )}
 
-        <div data-intro="" className="mt-12 w-full">
-          <p className="mb-3 text-xs font-medium tracking-[0.06em] text-muted uppercase">Or try it on a logo you know</p>
+        <div data-intro="" className="mt-12 w-full max-w-2xl">
+          <p className="mb-3 text-[13px] text-muted">Or try it on a logo you know</p>
           <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
             {BRAND_SAMPLES.map((s) => (
               <button
@@ -260,7 +303,7 @@ export function DropZone({
                 className="group flex flex-col items-center gap-2 rounded-2xl border border-line bg-panel px-2 pt-4 pb-2.5 shadow-card transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop active:translate-y-0 active:scale-[0.97]"
               >
                 <span
-                  className="block size-7 transition-transform duration-200 ease-out group-hover:scale-[1.08] sm:size-8 [&>svg]:size-full"
+                  className="brand-icon block size-7 transition-transform duration-200 ease-out group-hover:scale-[1.08] sm:size-8 [&>svg]:size-full"
                   aria-hidden
                   dangerouslySetInnerHTML={{ __html: s.svg }}
                 />
@@ -272,8 +315,10 @@ export function DropZone({
             Logos are trademarks of their owners, shown only as examples. {BRAND} isn&apos;t affiliated with or endorsed by them.
           </p>
         </div>
+        </div>
       </section>
 
+      <div className="mx-auto w-full max-w-[1080px] px-5 sm:px-8">
       {/* ---------- the product, running ---------- */}
       <section aria-labelledby="demo-h" className="border-t border-line py-16 sm:py-24">
         <SectionHead id="demo-h" eyebrow="Live demo" title="Watch our logo get built" sub="This is the same engine you'll use, running live on our own logo. Switch tabs to try a few styles." />
@@ -289,8 +334,8 @@ export function DropZone({
           {STEPS.map((s, i) => {
             const Visual = [DetectViz, BuildViz, ExportViz][i];
             return (
-              <li key={s.n} data-reveal className="overflow-hidden rounded-2xl border border-line bg-panel shadow-card">
-                <div className="border-b border-line bg-sunken/60 px-4 py-5">
+              <li key={s.n} data-reveal className="spotlight overflow-hidden rounded-2xl border border-line bg-panel shadow-card">
+                <div className="paper bg-sunken px-4 py-5">
                   <Visual />
                 </div>
                 <div className="p-5">
@@ -331,18 +376,32 @@ export function DropZone({
         </div>
       </section>
 
-      <section className="border-t border-line py-20 text-center sm:py-28">
+      <section className="relative isolate -mx-5 overflow-hidden border-t border-line px-5 py-24 text-center sm:-mx-8 sm:px-8 sm:py-32">
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+          <Threads
+            color="#ff6a3d"
+            amplitude={1.1}
+            distance={0.3}
+            lineCount={40}
+            thickness={0.45}
+            speed={0.3}
+            angle={10}
+            opacity={0.4}
+            className="[mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)]"
+          />
+        </div>
         <Logo className="mx-auto size-12 text-ink" morph />
-        <h2 data-reveal="words" className="mt-6 text-[clamp(26px,3.6vw,38px)] leading-[1.08] font-semibold tracking-[-0.03em] text-balance text-ink">
+        <h2 data-reveal="words" className="mt-7 text-[clamp(34px,5.6vw,64px)] leading-[1] font-semibold tracking-[-0.045em] text-balance text-ink">
           Got an SVG handy?
-          <br />
-          See how it was built.
         </h2>
+        <p data-reveal className="mx-auto mt-5 max-w-md text-[17px] leading-relaxed text-ink-2">
+          See how it was built. Your file never leaves your browser.
+        </p>
         <div className="mt-8 flex flex-wrap justify-center gap-2.5">
           <button
             type="button"
             onClick={() => input.current?.click()}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-sm font-medium text-white shadow-card transition-[background-color,transform] duration-150 ease-out hover:bg-black active:scale-[0.97]"
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-sm font-medium text-canvas shadow-card transition-[background-color,transform] duration-150 ease-out hover:bg-ink/85 active:scale-[0.97]"
           >
             <Upload className="size-4" /> Choose an SVG
           </button>
@@ -356,7 +415,11 @@ export function DropZone({
         </div>
       </section>
 
-      <footer className="flex flex-col items-center justify-between gap-3 border-t border-line py-8 text-xs text-muted sm:flex-row">
+      <footer className="border-t border-line pt-10 pb-8 text-xs text-muted">
+        <p aria-hidden className="footer-word select-none text-center text-[min(30vw,300px)] leading-[0.8] font-semibold tracking-[-0.07em]">
+          {BRAND}
+        </p>
+        <div className="mt-8 flex flex-col items-center justify-between gap-3 sm:flex-row">
         <span className="flex items-center gap-2">
           <Logo className="size-4 text-ink" />
           {BRAND} · <Tagline className="text-muted [&_.text-ink]:text-ink-2" />
@@ -365,7 +428,9 @@ export function DropZone({
           <MadeBy />
           <CoffeeButton />
         </span>
+        </div>
       </footer>
+      </div>
     </div>
   );
 }

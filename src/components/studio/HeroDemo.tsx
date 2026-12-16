@@ -125,7 +125,7 @@ export function HeroDemo({ fonts, onOpen }: { fonts: Fonts; onOpen: (s: Sample) 
 
   return (
     <figure className="w-full">
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[20px] sm:aspect-video bg-[#f7f5f0] shadow-[0_1px_2px_rgb(28_27_24/0.05),0_24px_48px_-24px_rgb(28_27_24/0.25)] ring-1 ring-black/[0.06]">
+      <div className="paper relative aspect-[4/3] w-full overflow-hidden rounded-[20px] sm:aspect-video bg-[#f7f5f0] shadow-[0_1px_2px_rgb(28_27_24/0.05),0_24px_48px_-24px_rgb(28_27_24/0.25)] ring-1 ring-black/[0.06]">
         {/* Static sample until the first scene is ready, so the frame is never empty. */}
         <AnimatePresence>
           {!scene && (
@@ -152,7 +152,7 @@ export function HeroDemo({ fonts, onOpen }: { fonts: Fonts; onOpen: (s: Sample) 
       </div>
 
       <figcaption className="mt-3 flex justify-center">
-        <div role="radiogroup" aria-label="Preview style" className="flex gap-0.5 rounded-full bg-black/[0.04] p-0.5">
+        <div role="radiogroup" aria-label="Preview style" className="flex gap-0.5 rounded-full bg-ink/[0.06] p-0.5">
           {DEMO.map((d) => {
             const on = d.id === style;
             return (
